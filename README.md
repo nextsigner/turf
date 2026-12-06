@@ -3,10 +3,12 @@
 Juego de carreras de caballos en 3D hecho en QML (Qt 6) **para jugarlo con
 [Runik](https://github.com/nextsigner/runik)**, la app de Android que ejecuta apps QML
 directamente desde un repositorio de GitHub. No es una app independiente: se abre desde
-Runik, que pone el motor 3D, el sonido, la voz y el servidor HTTP para las apuestas.
+Runik, que pone el motor 3D, el sonido, la voz y la conexión con WhatsApp.
 
 De 10 caballos corren 5 en una pista recta de 1700 m. La carrera dura 25 segundos y gana
-uno al azar. Los jugadores apuestan desde el navegador de su celular.
+uno al azar. La carrera se mira en la pantalla grande (por ejemplo un Smart TV con Roku,
+con el celular en Smart Connect) y cada jugador apuesta **desde un grupo de WhatsApp**,
+votando en encuestas desde su propio celular.
 
 ## Cómo abrirlo en Runik
 
@@ -21,27 +23,44 @@ uno al azar. Los jugadores apuestan desde el navegador de su celular.
 ### Qué necesita de Runik
 
 - **Qt Quick 3D** y **Qt Multimedia** (pista, caballos, música y sonidos).
-- **Servidor HTTP** (`import runik.ServidorHttp`, ver HTTP.md en el repo de Runik): sin él no
-  se puede apostar desde el navegador.
+- **wabot**, el puente de WhatsApp que viene dentro del APK de Runik (ver WHATSAPP.md en el
+  repo de Runik). Con un APK anterior, el juego avisa que hay que actualizar Runik.
 - **Qt Text to Speech** (opcional): si está, la cuenta, la largada, el relato, el ganador,
   quién perdió y quién ganó el torneo se dicen en voz alta.
 
-Los jugadores tienen que estar en la misma red Wi-Fi que el celular que corre Runik.
+## Preparar WhatsApp (una sola vez)
+
+1. Conseguí **un número aparte para el bot**, con WhatsApp instalado en algún celular.
+   No es la API oficial de WhatsApp: WhatsApp podría bloquear ese número, por eso conviene
+   que no sea el tuyo.
+2. Abrí el juego en Runik. En el medio de la pantalla aparece un **QR**. En el celular del
+   bot: WhatsApp › Dispositivos vinculados › Vincular un dispositivo, y escaneá el QR.
+   Si el número del bot está en el mismo celular que Runik, escribí el número en el cuadro
+   (con código de país, ej. `5491122334455`), tocá **Pedir código** y escribí el código en
+   WhatsApp › Dispositivos vinculados › Vincular con el número de teléfono.
+3. Agregá el número del bot al grupo de WhatsApp de los jugadores y escribí **turf** en
+   ese grupo. El juego queda usando ese grupo (para cambiarlo, escribí `turf` en otro).
+
+La vinculación y el grupo quedan guardados: la próxima vez arranca directo.
+El bot y la pantalla no necesitan estar en la misma red que los jugadores.
 
 ## Cómo se juega
 
-1. En el celular, abajo aparece la dirección para apostar (ej. `192.168.1.40:8080`).
-2. Cada jugador la abre en su navegador, pone su nombre, toca **Entrar** y apuesta
-   (20, 40, 60, 100 o **Todo**) a uno de los 5 caballos que corren.
-3. Cuando apostaron todos los conectados hay una pausa de 5 segundos para corregir la apuesta
-   (si alguien la cambia, vuelve a 5); después la carrera larga sola (cuenta 3, 2, 1 y disparo).
-   Si no hay nadie conectado, se larga con **▶ Largar**.
+1. En cada carrera el bot manda al grupo qué caballos corren y **2 encuestas**:
+   **¿A qué caballo apostás?** (los 5 que corren) y **¿Cuántas fichas?** (20, 40, 60, 100 o **Todo**).
+2. Cada jugador vota en las dos. Su nombre en el juego es el de su WhatsApp.
+   Se puede cambiar el voto hasta la largada. Si no le alcanzan las fichas, el bot le avisa.
+3. Cuando apostaron todos los que están jugando hay una pausa de 5 segundos para corregir
+   (si alguien cambia su voto, vuelve a 5); después la carrera larga sola (cuenta 3, 2, 1 y disparo).
+   Están jugando los que votaron en esta carrera y los que apostaron en la anterior.
+   **▶ Largar** (en el celular) larga igual aunque falte alguien: el que no votó no juega esa carrera.
 4. Durante la carrera un cuadro abajo muestra las apuestas y en qué puesto va cada uno.
    Los últimos 2 segundos van en cámara lenta (0,4x) y la cámara se pone horizontal sobre
    la línea de llegada.
-5. Al terminar aparece el orden de llegada y cuánto ganó o perdió cada uno.
-   La cámara enfoca al ganador y el cuadro de resultados queda a la derecha.
-   **Otra carrera (10)** arranca sola a los 10 segundos si nadie la toca.
+5. Al terminar aparece en la pantalla el orden de llegada y cuánto ganó o perdió cada uno,
+   y el bot lo manda al grupo. **Otra carrera (10)** arranca sola a los 10 segundos.
+
+Escribí **fichas** en el grupo para ver cómo va el torneo.
 
 ### Torneo
 
@@ -64,28 +83,20 @@ cada uno espera a que termine el anterior.
 
 Texto grande, en negrita, blanco sobre fondo negro. Los botones funcionan con TalkBack.
 
-### Página de apuestas
-
-Muestra tu apuesta y en qué puesto va durante la carrera, las posiciones en vivo con los
-colores, un cartel grande con tu resultado, el torneo con las fichas de todos (con una barra
-hasta 500) y la cuenta de la pausa antes de largar. Los montos que no te alcanzan quedan
-apagados y el celular vibra al largar y con tu resultado.
-
 ## Cómo está hecho
 
 - `main.qml`: lanzador mínimo que carga `CarreraCaballos.qml`; si algo falla, muestra el
   error para copiarlo (también hay un botón **log** para ver el registro de QML).
-- `CarreraCaballos.qml`: la pista, la carrera, las apuestas, el torneo, la voz y el servidor
-  de apuestas.
+- `CarreraCaballos.qml`: la pista, la carrera, las apuestas, el torneo, la voz y los
+  mensajes y encuestas del grupo.
+- `WhatsApp.qml`: arranca wabot (el puente de WhatsApp de Runik, en `127.0.0.1:8081`),
+  muestra el QR, elige el grupo, recibe los votos y manda los mensajes en orden.
 - `Caballo.qml`: el caballo en 6 partes que galopan. Las mallas y los 10 pelajes están en
   `caballo/` (hechos con `herramientas/stl_a_mesh.py` y `herramientas/pelajes.py` a partir de
   un modelo STL).
 - `suelo/`: texturas de pasto y tierra.
 - `gente/`, `fondo/` y `gradas/`: el público de las gradas y los árboles del fondo
   (`herramientas/publico.py`, que usa `herramientas/personas.py` y `herramientas/malla.py`).
-- `web/caballos/index.html`: la página de apuestas, generada con `herramientas/paginas.py`.
-  La sirve la propia app con `ServidorHttp` en el puerto 8080
-  (`GET /api/estado?nombre=…` y `POST /api/apostar`).
 - `musica/*.ogg`: 4 temas originales (`herramientas/musica_galope.py`, `herramientas/canciones.py`)
   y `sonidos/disparo.wav` (`herramientas/disparo.py`), todo sin derechos de terceros.
 

@@ -9,16 +9,15 @@ import QtMultimedia
 // Torneo: cada jugador empieza con 100 fichas; con 0 queda afuera ("PERDIÓ") y el
 // primero que llega a 500 gana el torneo ("GANÓ") y se muestra la tabla.
 // Si el que apostaste sale 2º, te devuelve lo apostado.
-// Apuestas desde cualquier navegador de la red: la app levanta un servidor HTTP (Runik,
-// import runik.ServidorHttp) que sirve web/index.html y responde /api/estado y /api/apostar.
+// Apuestas desde un grupo de WhatsApp: en cada carrera se mandan 2 encuestas al grupo
+// (¿a qué caballo? y ¿cuántas fichas?) y cada uno vota en las dos desde su celular.
+// La conexión con WhatsApp está en WhatsApp.qml (usa wabot, el puente que trae Runik).
 
 Item {
     id: r
     anchors.fill: parent
     property real fs: 20
     signal volverMenu()        // (sin uso en turf: hay un solo juego)
-    // al cerrarse: soltar el puerto 8080
-    Component.onDestruction: { try { if (http) http.detener() } catch (e) {} }
 
     // ---------- Datos de la carrera ----------
     readonly property real largo: 5100          // unidades de pista (1700 m)
@@ -67,8 +66,11 @@ Item {
     property var perdieron: []                  // quienes quedaron en 0 en la última carrera
     property var tabla: []                      // {nombre, fichas} ordenada, al haber campeón
     property int segOtra: 10                    // cuenta para la próxima carrera automática
-    property var vistos: ({})                   // nombre -> última consulta (ms), sin avisar cambios
-    property var enLinea: []                    // nombres con la página abierta (consultaron hace < 4 s)
+    // Jugadores de esta carrera: los que votaron alguna encuesta de esta carrera y los que
+    // apostaron en la carrera anterior (si alguien deja de jugar, deja de esperarse su apuesta
+    // a partir de la carrera siguiente; y "▶ Largar" larga igual sin los que faltan).
+    property var enLinea: []
+    property var apostaronAntes: []             // nombres que apostaron en la carrera anterior
     // los que tienen 0 fichas ya no cuentan: quedaron afuera
     readonly property var activosEnLinea: enLinea.filter(n => fichasDe(n) > 0)
     readonly property var faltanApostar: activosEnLinea.filter(n => !apuestas.some(a => a.nombre === n))
@@ -76,12 +78,21 @@ Item {
     // cuando apostaron todos los conectados, larga solo (después de una pausa corta)
     readonly property bool listosTodos: estado === "eligiendo" && activosEnLinea.length > 0 && faltanApostar.length === 0
     onListosTodosChanged: {
-        if (listosTodos) { decir("Apostaron todos. Largan en 5 segundos"); empezarPausa() }
+        if (listosTodos) {
+            decir("Apostaron todos. Largan en 5 segundos"); empezarPausa()
+            wa.enviar("✅ Apostaron todos. Largan en 5 segundos (todavía se puede cambiar el voto).")
+        }
         else { largadaAuto.stop(); segLargada = -1 }
     }
-    property var http: null
-    property string urlApuestas: ""
-    property string errorHttp: ""
+    // WhatsApp
+    property var quien: ({})                    // id de WhatsApp -> nombre en el juego
+    property var votoCaballo: ({})              // nombre -> número de caballo votado
+    property var votoMonto: ({})                // nombre -> "20", "40", "60", "100" o "todo"
+    property int numeroCarrera: 1
+    property int carreraMandada: 0              // última carrera cuyas encuestas se mandaron
+    property string encuestaCaballo: ""
+    property string encuestaFichas: ""
+    readonly property var opcionesFichas: ["20", "40", "60", "100", "Todo"]
     property real metrosFaltan: 1000
 
     // internos (no hace falta que avisen cambios)
@@ -164,55 +175,6 @@ Item {
     Component.onCompleted: {
         try { voz = Qt.createQmlObject('import QtTextToSpeech; TextToSpeech { }', r, "voz") } catch (e) { voz = null }
         sortear()
-        iniciarServidor()
-    }
-
-    // ---------- Servidor HTTP de apuestas ----------
-    function iniciarServidor() {
-        try {
-            http = Qt.createQmlObject('import runik.ServidorHttp 1.0; ServidorHttp { puerto: 8080 }', r, "http")
-        } catch (e) {
-            http = null
-            errorHttp = "Este Runik no tiene servidor HTTP: actualizá el APK"
-            return
-        }
-        let web = Qt.resolvedUrl("web/caballos/").toString()
-        if (web.startsWith("file:") || web.startsWith("qrc:")) {
-            http.carpeta = web
-        } else {
-            // la app se está cargando desde la red: bajar la página y servirla desde memoria
-            let x = new XMLHttpRequest()
-            x.onreadystatechange = function() {
-                if (x.readyState === XMLHttpRequest.DONE && x.status === 200)
-                    http.ponerArchivo("/index.html", x.responseText, "text/html; charset=utf-8")
-            }
-            x.open("GET", web + "index.html")
-            x.send()
-        }
-        http.manejador = function(p) { return r.api(p) }
-        if (http.escuchar()) {
-            actualizarUrl()
-        } else {
-            errorHttp = http.error
-        }
-    }
-
-    // La IP de la red de la casa: 192.168.x.x antes que 10.x, 172.x u otras (datos móviles, VPN).
-    // Runik nuevo ya las devuelve ordenadas (Wi-Fi primero); esto cubre también al APK anterior.
-    function rangoIp(ip) {
-        if (ip.startsWith("192.168.")) return 0
-        if (ip.startsWith("10.")) return 1
-        let p = ip.split(".").map(Number)
-        if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return 2
-        return 3
-    }
-    function actualizarUrl() {
-        if (!http || !http.escuchando) return
-        let ips = http.ipsLocales()
-        if (ips.length === 0) { urlApuestas = "Conectá el celular al Wi-Fi"; return }
-        let mejor = ips.map((ip, i) => ({ ip: ip, i: i })).sort((a, b) => rangoIp(a.ip) - rangoIp(b.ip) || a.i - b.i)[0].ip
-        let u = "http://" + mejor + ":" + http.puerto
-        if (u !== urlApuestas) urlApuestas = u
     }
 
     // todos los jugadores del torneo (los que apostaron alguna vez y los conectados), con sus fichas
@@ -227,69 +189,90 @@ Item {
         return jugadores[nombre]
     }
 
+    // ---------- Apuestas por WhatsApp ----------
+    WhatsApp {
+        id: wa
+        onVoto: (de, nombre, encuesta, opciones) => r.alVotar(de, nombre, encuesta, opciones)
+        onMensaje: (de, nombre, texto) => r.alMensaje(de, nombre, texto)
+        onGrupoElegido: {
+            r.carreraMandada = 0
+            wa.enviar("🏇 *Turf*: este grupo quedó elegido para las carreras de caballos.\n"
+                      + "En cada carrera llegan 2 encuestas: votá *a qué caballo* y *cuántas fichas*. "
+                      + "Todos empiezan con 100 fichas; gana el torneo el primero que llega a " + r.fichasMeta + ".\n"
+                      + "Escribí *fichas* para ver cómo va el torneo.")
+        }
+    }
     Timer {
-        // cada segundo: quién sigue con la página abierta
+        // cuando WhatsApp está listo y hay carrera nueva: mandar las encuestas
         interval: 1000; repeat: true; running: true
-        onTriggered: { r.revisarEnLinea(); r.actualizarUrl() }
+        onTriggered: r.mandarEncuestas()
     }
-    function revisarEnLinea() {
-        let ahora = Date.now(), l = []
-        for (const n in vistos) { if (ahora - vistos[n] < 4000) l.push(n); else delete vistos[n] }
-        l.sort()
-        if (JSON.stringify(l) !== JSON.stringify(enLinea)) enLinea = l
+    function mandarEncuestas() {
+        if (!wa.listo || estado !== "eligiendo" || carreraMandada === numeroCarrera) return
+        carreraMandada = numeroCarrera
+        encuestaCaballo = ""; encuestaFichas = ""
+        let corren = enCarrera.slice().sort((a, b) => a - b).map(k => k + " " + nombreDe(k))
+        wa.enviar("🏇 *Carrera " + numeroCarrera + "*. Corren: " + corren.join(", ") + ".\n"
+                  + "Votá en las 2 encuestas: el caballo y las fichas. Se puede cambiar el voto hasta la largada.")
+        let n = numeroCarrera
+        wa.encuesta("Carrera " + n + " · ¿A qué caballo apostás?", corren, function(id) { if (r.numeroCarrera === n) r.encuestaCaballo = id })
+        wa.encuesta("Carrera " + n + " · ¿Cuántas fichas?", opcionesFichas, function(id) { if (r.numeroCarrera === n) r.encuestaFichas = id })
     }
-
-    function api(p) {
-        if (p.ruta === "/api/estado") {
-            let n = (p.consulta.nombre || "").trim().substring(0, 20)
-            if (n !== "") {
-                let nuevo = vistos[n] === undefined
-                vistos[n] = Date.now()
-                if (nuevo) revisarEnLinea()
-            }
-            let yo = {}
-            if (n !== "") {
-                yo.fichas = fichasDe(n)
-                yo.eliminado = yo.fichas <= 0
-                yo.apuesta = apuestas.find(a => a.nombre === n) || null
-                yo.resultado = resultados[n] || null
-            }
-            return { cuerpo: {
-                estado: estado, cuenta: cuenta, faltan: Math.round(metrosFaltan),
-                posiciones: posiciones, orden: orden.map(i => enCarrera[i]),
-                ganador: ganadorNum,
-                caballos: enCarrera.map(k => ({ numero: k, nombre: nombreDe(k), color: colores[k - 1] })),
-                apuestas: apuestas, yo: yo,
-                enLinea: enLinea, faltanApostar: faltanApostar,
-                perdieron: perdieron, campeon: campeon, tabla: tabla, meta: fichasMeta,
-                segOtra: segOtra, segLargada: segLargada,
-                jugadores: tablaEnVivo()
-            } }
+    // el nombre de cada jugador es el de su WhatsApp (si dos se llaman igual, al segundo se le agrega un número)
+    function nombreDeJugador(de, nombre) {
+        if (quien[de] !== undefined) return quien[de]
+        let n = nombre.substring(0, 20), base = n, k = 2
+        let usados = Object.keys(quien).map(x => quien[x])
+        while (usados.indexOf(n) >= 0) n = base.substring(0, 17) + " " + (k++)
+        let q = Object.assign({}, quien); q[de] = n; quien = q
+        return n
+    }
+    function alVotar(de, nombre, encuesta, opciones) {
+        if (estado !== "eligiendo") return
+        if (encuesta !== encuestaCaballo && encuesta !== encuestaFichas) return    // encuesta de otra carrera
+        let n = nombreDeJugador(de, nombre)
+        if (enLinea.indexOf(n) < 0) { let l = enLinea.slice(); l.push(n); enLinea = l }
+        let vc = Object.assign({}, votoCaballo), vm = Object.assign({}, votoMonto)
+        let op = opciones.length > 0 ? opciones[0] : ""
+        if (encuesta === encuestaCaballo) { if (op === "") delete vc[n]; else vc[n] = parseInt(op) }
+        else { if (op === "") delete vm[n]; else vm[n] = (op === "Todo") ? "todo" : op }
+        votoCaballo = vc; votoMonto = vm
+        if (vc[n] === undefined || vm[n] === undefined) {
+            // le falta una de las dos: si tenía apuesta, se la saca
+            if (apuestas.some(a => a.nombre === n)) apuestas = apuestas.filter(a => a.nombre !== n)
+            return
         }
-        if (p.ruta === "/api/apostar" && p.metodo === "POST") {
-            let d = p.json || {}
-            let n = String(d.nombre || "").trim().substring(0, 20)
-            let c = parseInt(d.caballo)
-            if (estado !== "eligiendo") return { cuerpo: { ok: false, mensaje: "Las apuestas están cerradas." } }
-            if (n === "") return { estado: 400, cuerpo: { ok: false, mensaje: "Falta el nombre." } }
-            if (enCarrera.indexOf(c) < 0) return { estado: 400, cuerpo: { ok: false, mensaje: "Ese caballo no corre en esta carrera." } }
-            let j = Object.assign({}, jugadores)
-            if (j[n] === undefined) j[n] = 100                     // empieza con 100
-            if (j[n] <= 0) return { cuerpo: { ok: false, mensaje: "Perdiste todas tus fichas: quedaste afuera de este torneo." } }
-            let m = (d.monto === "todo") ? j[n] : parseInt(d.monto)
-            if (montosValidos.indexOf(m) < 0 && m !== j[n]) return { estado: 400, cuerpo: { ok: false, mensaje: "Monto inválido." } }
-            if (m > j[n]) return { cuerpo: { ok: false, mensaje: "No te alcanzan las fichas (tenés " + j[n] + ")." } }
-            jugadores = j
-            vistos[n] = Date.now()
-            let nueva = apuestas.filter(a => a.nombre !== n)
-            nueva.push({ nombre: n, caballo: c, monto: m })
-            apuestas = nueva
-            decir(n + " apostó " + m + " al " + c, false, n)     // si cambia la apuesta, reemplaza el aviso pendiente
-            if (listosTodos && segLargada >= 0) { segLargada = pausaLargada; esperaVoz = 0 }   // corrigió: otros 5 s
-            return { cuerpo: { ok: true, mensaje: "Apostaste " + m + " fichas al " + c + " " + nombreDe(c) + ".", fichas: j[n] } }
+        let res = apostar(n, vc[n], vm[n])
+        if (!res.ok) {
+            apuestas = apuestas.filter(a => a.nombre !== n)
+            wa.enviar(n + ": " + res.mensaje)
         }
-        if (p.ruta.startsWith("/api/")) return { estado: 404, cuerpo: { ok: false, mensaje: "Ruta desconocida" } }
-        return undefined      // archivos de web/
+    }
+    function alMensaje(de, nombre, texto) {
+        let t = texto.trim().toLowerCase()
+        if (t === "fichas" || t === "torneo") {
+            let tv = tablaEnVivo()
+            wa.enviar(tv.length === 0 ? "Todavía no hay jugadores en el torneo."
+                      : "🏆 *Torneo* (meta: " + fichasMeta + " fichas)\n"
+                        + tv.map((x, i) => (i + 1) + "º " + x.nombre + ": " + x.fichas).join("\n"))
+        }
+    }
+    function apostar(n, c, monto) {
+        if (estado !== "eligiendo") return { ok: false, mensaje: "Las apuestas están cerradas." }
+        if (enCarrera.indexOf(c) < 0) return { ok: false, mensaje: "Ese caballo no corre en esta carrera." }
+        let j = Object.assign({}, jugadores)
+        if (j[n] === undefined) j[n] = 100                     // empieza con 100
+        if (j[n] <= 0) return { ok: false, mensaje: "perdiste todas tus fichas: quedaste afuera de este torneo." }
+        let m = (monto === "todo") ? j[n] : parseInt(monto)
+        if (montosValidos.indexOf(m) < 0 && m !== j[n]) return { ok: false, mensaje: "monto inválido." }
+        if (m > j[n]) return { ok: false, mensaje: "no te alcanzan las fichas (tenés " + j[n] + "). Elegí otro monto." }
+        jugadores = j
+        let nueva = apuestas.filter(a => a.nombre !== n)
+        nueva.push({ nombre: n, caballo: c, monto: m })
+        apuestas = nueva
+        decir(n + " apostó " + m + " al " + c, false, n)     // si cambia la apuesta, reemplaza el aviso pendiente
+        if (listosTodos && segLargada >= 0) { segLargada = pausaLargada; esperaVoz = 0 }   // corrigió: otros 5 s
+        return { ok: true }
     }
 
     function liquidar() {
@@ -365,6 +348,11 @@ Item {
             jugadores = ({}); campeon = ""; tabla = []
         }
         perdieron = []
+        apostaronAntes = apuestas.map(a => a.nombre)
+        enLinea = apostaronAntes.filter(n => fichasDe(n) > 0)
+        votoCaballo = ({}); votoMonto = ({})
+        encuestaCaballo = ""; encuestaFichas = ""
+        numeroCarrera++
         sortear()
         cancion = (cancion + 1) % canciones.length
         musica.play()
@@ -401,9 +389,10 @@ Item {
         }
     }
 
-    function largar() {
+    // forzar: largar aunque falte que alguien apueste (botón "▶ Largar"); el que no apostó no juega esta carrera
+    function largar(forzar) {
         largadaAuto.stop(); segLargada = -1
-        if (!puedeLargar) {
+        if (!puedeLargar && !forzar) {
             decir("Falta que apueste " + faltanApostar.join(", "))
             return
         }
@@ -828,13 +817,13 @@ Item {
                 Accessible.name: text
             }
             Text {
-                visible: r.estado === "eligiendo" && r.errorHttp !== ""
+                visible: r.estado === "eligiendo" && !wa.listo && !(wa.estado === "sin_vincular")
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 color: "#ffb080"
                 font.bold: true; font.pixelSize: r.fs
-                text: r.errorHttp
+                text: r.textoWhatsApp()
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
             }
@@ -890,9 +879,8 @@ Item {
                 BotonG {
                     tam: r.fs * 0.5
                     texto: "▶ Largar"
-                    activo: r.puedeLargar
-                    nombre: r.puedeLargar ? "Largar la carrera" : "Largar, no disponible: falta que apueste " + r.faltanApostar.join(", ")
-                    onClick: r.largar()
+                    nombre: r.puedeLargar ? "Largar la carrera" : "Largar igual, sin " + r.faltanApostar.join(", ")
+                    onClick: r.largar(true)
                 }
                 BotonG {
                     tam: r.fs * 0.5
@@ -903,14 +891,94 @@ Item {
                 BotonG { tam: r.fs * 0.5; texto: "Salir"; onClick: Qt.quit() }
             }
             Text {
-                visible: r.errorHttp === ""
                 width: parent.width
-                wrapMode: Text.WrapAnywhere
+                wrapMode: Text.WordWrap
                 color: "#ffd040"; font.bold: true; font.pixelSize: r.fs * 0.7
-                // la IP (con el puerto, que el navegador necesita)
-                text: r.urlApuestas.replace("http://", "")
+                text: r.textoWhatsApp()
                 Accessible.role: Accessible.StaticText
-                Accessible.name: "Dirección para apostar: " + text
+                Accessible.name: text
+            }
+        }
+    }
+
+    // ---------- Vincular WhatsApp: QR grande en el medio (o código con el número) ----------
+    Rectangle {
+        visible: r.estado === "eligiendo" && wa.estado === "sin_vincular"
+        z: 50
+        anchors.centerIn: parent
+        width: Math.min(parent.width - r.fs * 2, colQr.implicitWidth + r.fs * 2)
+        height: Math.min(parent.height - r.fs * 2, colQr.implicitHeight + r.fs * 2)
+        radius: r.fs * 0.6
+        color: "black"; border.color: "white"; border.width: 3
+        Flickable {
+            anchors.fill: parent; anchors.margins: r.fs
+            contentHeight: colQr.implicitHeight; clip: true
+            Row {
+                id: colQr
+                spacing: r.fs
+                Rectangle {
+                    // el QR va sobre blanco para que la cámara lo lea bien
+                    width: Math.min(r.height * 0.6, r.width * 0.4); height: width
+                    color: "white"
+                    Image {
+                        anchors.fill: parent; anchors.margins: parent.width * 0.04
+                        source: wa.qrUrl; cache: false; smooth: false
+                        fillMode: Image.PreserveAspectFit
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: "Código QR para vincular WhatsApp"
+                    }
+                    Text {
+                        visible: !wa.hayQr; anchors.centerIn: parent
+                        text: "Esperando QR…"; color: "black"; font.bold: true; font.pixelSize: r.fs
+                    }
+                }
+                Column {
+                    width: Math.min(r.fs * 16, r.width * 0.45)
+                    spacing: r.fs * 0.5
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Vincular el WhatsApp del bot"
+                        color: "white"; font.bold: true; font.pixelSize: r.fs * 1.3
+                        Accessible.role: Accessible.Heading; Accessible.name: text
+                    }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "En el celular con el número del bot: WhatsApp › Dispositivos vinculados › Vincular un dispositivo, y escaneá este código."
+                        color: "white"; font.bold: true; font.pixelSize: r.fs * 0.8
+                        Accessible.role: Accessible.StaticText; Accessible.name: text
+                    }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "O con el número (con código de país, ej. 5491122334455):"
+                        color: "#ffd040"; font.bold: true; font.pixelSize: r.fs * 0.7
+                        Accessible.role: Accessible.StaticText; Accessible.name: text
+                    }
+                    Rectangle {
+                        width: parent.width; height: r.fs * 2
+                        color: "black"; border.color: "white"; border.width: 2; radius: r.fs * 0.3
+                        TextInput {
+                            id: telBot
+                            anchors.fill: parent; anchors.margins: r.fs * 0.4
+                            verticalAlignment: TextInput.AlignVCenter
+                            color: "white"; font.bold: true; font.pixelSize: r.fs
+                            inputMethodHints: Qt.ImhDialableCharactersOnly
+                            Accessible.role: Accessible.EditableText
+                            Accessible.name: "Número del bot"
+                        }
+                    }
+                    BotonG {
+                        tam: r.fs * 0.5
+                        texto: "Pedir código"
+                        onClick: if (telBot.text.trim() !== "") wa.pedirCodigo(telBot.text)
+                    }
+                    Text {
+                        visible: wa.codigo !== ""
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: wa.codigo === "…" ? "Pidiendo código…" : "Código: " + wa.codigo + "\nEn WhatsApp › Dispositivos vinculados › Vincular con el número de teléfono."
+                        color: "#80ff80"; font.bold: true; font.pixelSize: r.fs
+                        Accessible.role: Accessible.StaticText; Accessible.name: text
+                    }
+                }
             }
         }
     }
@@ -1047,9 +1115,42 @@ Item {
         }
     }
 
+    function textoWhatsApp() {
+        if (wa.estado === "sin_wabot") return wa.error
+        if (wa.estado === "iniciando") return "WhatsApp: iniciando…"
+        if (wa.estado === "sin_vincular") return "WhatsApp: falta vincular el número del bot"
+        if (wa.estado === "conectando") return "WhatsApp: conectando…"
+        if (wa.estado === "desconectado") return "WhatsApp: sin conexión, reintentando…"
+        if (wa.estado === "error") return "WhatsApp: error: " + wa.error
+        if (wa.grupo === "") return "Escribí  " + wa.palabra + "  en el grupo de WhatsApp donde quieren jugar"
+        return "WhatsApp: grupo " + (wa.nombreGrupo !== "" ? "«" + wa.nombreGrupo + "»" : "elegido")
+               + " · para cambiarlo, escribí " + wa.palabra + " en otro grupo"
+    }
+    // resultado para el grupo de WhatsApp
+    function textoResultado() {
+        let t = "🏁 *Carrera " + numeroCarrera + "*: ganó el " + ganadorNum + " " + nombreDe(ganadorNum) + "\n"
+        t += orden.map((c, i) => (i + 1) + "º " + enCarrera[c] + " " + nombreDe(enCarrera[c])).join(" · ")
+        if (apuestas.length > 0) {
+            t += "\n"
+            for (const a of apuestas) {
+                let rr = resultados[a.nombre]
+                t += "\n" + a.nombre + (rr.gano ? " ganó " + rr.cambio : (rr.segundo ? " recuperó " + a.monto + " (salió 2º)" : " perdió " + (-rr.cambio)))
+                     + " · tiene " + fichasDe(a.nombre)
+            }
+        }
+        for (const n of perdieron) t += "\n❌ *" + n.toUpperCase() + "* PERDIÓ: quedó sin fichas"
+        if (campeon !== "") {
+            t += "\n\n🏆 *" + campeon.toUpperCase() + "* GANÓ EL TORNEO\n"
+            t += tabla.map((x, i) => (i + 1) + "º " + x.nombre + ": " + x.fichas).join("\n")
+            t += "\nLa próxima carrera empieza un torneo nuevo."
+        }
+        return t
+    }
     onEstadoChanged: {
+        if (estado === "carrera" && apuestas.length > 0) wa.enviar("🔫 ¡Largaron! Carrera " + numeroCarrera)
         if (estado !== "fin") return
         liquidar()
+        if (orden.length > 0 && apuestas.length > 0) wa.enviar(textoResultado())
         if (orden.length > 0 && apuestas.length > 0) {
             let g = apuestas.filter(a => a.caballo === ganadorNum).map(a => a.nombre)
             let t = g.length > 0 ? "Ganaron: " + g.join(", ") + "." : "Nadie le acertó al ganador."

@@ -1,0 +1,182 @@
+import QtQuick
+import unik.UnikQProcess 1.0
+
+// Conexión con WhatsApp a través de wabot, el puente que trae Runik (ver WHATSAPP.md en el
+// repo de Runik). wabot corre en el mismo celular y se usa por HTTP en 127.0.0.1:8081.
+//
+// - Arranca wabot si no está corriendo.
+// - Mientras no esté vinculado, ofrece el QR (qrUrl) o el código (pedirCodigo).
+// - El grupo del juego se elige escribiendo "turf" en ese grupo. Queda guardado.
+// - Avisa los votos y mensajes del grupo (señales voto y mensaje).
+// - enviar() y encuesta() mandan en orden, de a uno, y reintentan si se cortó.
+
+Item {
+    id: wa
+    readonly property string base: "http://127.0.0.1:8081"
+    // sin_wabot (Runik viejo o no arrancó), iniciando, sin_vincular, conectando, conectado, desconectado, error
+    property string estado: "iniciando"
+    property bool hayQr: false
+    property int qrVersion: 0
+    readonly property string qrUrl: hayQr ? base + "/qr.png?v=" + qrVersion : ""
+    property string numero: ""
+    property string error: ""
+    property string grupo: ""                   // id del grupo (…@g.us)
+    property string nombreGrupo: ""
+    property string codigo: ""                  // código para vincular con el número
+    property string palabra: "turf"             // escribir esto en el grupo para jugar ahí
+    readonly property bool listo: estado === "conectado" && grupo !== ""
+    property real ultimo: -1                    // último evento visto (-1: todavía no preguntó)
+    property int intentosArranque: 0
+    property double ultimoArranque: 0
+
+    signal voto(string de, string nombre, string encuesta, var opciones)
+    signal mensaje(string de, string nombre, string texto)
+    signal grupoElegido()
+
+    function carpeta() { try { return unik.getPath(4) + "/wabot" } catch (e) { return "" } }
+    function archivoGrupo() { return carpeta() + "/turf_grupo.json" }
+
+    UnikQProcess { id: proceso }
+
+    Component.onCompleted: {
+        try {
+            if (unik.fileExist(archivoGrupo())) {
+                let g = JSON.parse(unik.getFile(archivoGrupo()))
+                grupo = g.id || ""; nombreGrupo = g.nombre || ""
+            }
+        } catch (e) {}
+        consultarEstado()
+    }
+
+    function pedir(metodo, ruta, cuerpo, cb) {
+        let x = new XMLHttpRequest()
+        x.onreadystatechange = function() {
+            if (x.readyState !== XMLHttpRequest.DONE) return
+            let d = null
+            try { d = JSON.parse(x.responseText) } catch (e) {}
+            if (cb) cb(x.status, d)
+        }
+        x.open(metodo, base + ruta)
+        if (cuerpo !== undefined && cuerpo !== null) {
+            x.setRequestHeader("Content-Type", "application/json")
+            x.send(JSON.stringify(cuerpo))
+        } else x.send()
+    }
+
+    function arrancar() {
+        if (Date.now() - ultimoArranque < 10000) return
+        ultimoArranque = Date.now()
+        intentosArranque++
+        let exe = unik.getPath(1) + "/libwabot.so"
+        let datos = carpeta()
+        try { unik.mkdir(datos) } catch (e) {}
+        let ok = false
+        try { ok = proceso.iniciar(exe, ["-datos", datos]) } catch (e) { ok = false }
+        console.log("wabot:", exe, ok ? "arrancó" : "no arrancó")
+        if (!ok) {
+            estado = "sin_wabot"
+            error = "Este Runik no trae WhatsApp (wabot): actualizá el APK"
+        }
+    }
+
+    function consultarEstado() {
+        pedir("GET", "/estado", null, function(st, d) {
+            if (st !== 200 || !d) {
+                if (estado !== "sin_wabot") estado = "iniciando"
+                arrancar()
+                return
+            }
+            estado = d.estado
+            hayQr = d.hayQr === true
+            numero = d.numero || ""
+            error = d.error || ""
+            if (estado !== "sin_vincular") codigo = ""
+            if (ultimo < 0) ultimo = d.ultimo     // no repetir lo viejo al recargar la app
+        })
+    }
+    Timer { interval: 1000; repeat: true; running: true; onTriggered: wa.consultarEstado() }
+    Timer { interval: 4000; repeat: true; running: wa.hayQr; onTriggered: wa.qrVersion++ }
+
+    // ---------- eventos del grupo ----------
+    property bool preguntando: false
+    Timer {
+        interval: 500; repeat: true
+        running: wa.estado === "conectado" && wa.ultimo >= 0
+        onTriggered: {
+            if (wa.preguntando) return
+            wa.preguntando = true
+            wa.pedir("GET", "/eventos?desde=" + wa.ultimo, null, function(st, d) {
+                wa.preguntando = false
+                if (st !== 200 || !d) return
+                for (const e of d.eventos) {
+                    if (e.n <= wa.ultimo) continue
+                    wa.ultimo = e.n
+                    wa.procesar(e)
+                }
+            })
+        }
+    }
+    function procesar(e) {
+        if (e.tipo === "mensaje" && e.chat.endsWith("@g.us")
+                && e.texto.trim().toLowerCase() === palabra && e.chat !== grupo) {
+            elegirGrupo(e.chat)
+            return
+        }
+        if (e.chat !== grupo) return
+        let nombre = (e.nombre || "").trim()
+        if (nombre === "") nombre = "Jugador " + e.de.split("@")[0].slice(-4)
+        if (e.tipo === "voto") voto(e.de, nombre, e.encuesta, e.opciones || [])
+        else if (e.tipo === "mensaje") mensaje(e.de, nombre, e.texto)
+    }
+    function elegirGrupo(id) {
+        grupo = id
+        nombreGrupo = ""
+        guardarGrupo()
+        grupoElegido()
+        pedir("GET", "/grupos", null, function(st, d) {
+            if (st !== 200 || !d || !d.grupos) return
+            for (const g of d.grupos) if (g.id === id) { nombreGrupo = g.nombre; guardarGrupo() }
+        })
+    }
+    function guardarGrupo() {
+        try { unik.mkdir(carpeta()); unik.setFile(archivoGrupo(), JSON.stringify({ id: grupo, nombre: nombreGrupo })) } catch (e) {}
+    }
+
+    // ---------- vincular con el número (sin escanear el QR) ----------
+    function pedirCodigo(telefono) {
+        codigo = "…"
+        pedir("POST", "/vincular", { telefono: telefono }, function(st, d) {
+            codigo = (st === 200 && d && d.codigo) ? d.codigo : ""
+            if (codigo === "") error = (d && d.error) ? d.error : "No se pudo pedir el código"
+        })
+    }
+
+    // ---------- mandar al grupo (en orden) ----------
+    property var cola: []
+    property bool mandando: false
+    function enviar(texto) { encolar("/enviar", { chat: grupo, texto: texto }, null) }
+    function encuesta(pregunta, opciones, cb) { encolar("/encuesta", { chat: grupo, pregunta: pregunta, opciones: opciones, maximo: 1 }, cb) }
+    function encolar(ruta, cuerpo, cb) {
+        if (cuerpo.chat === "") return
+        let c = cola.slice(); c.push({ ruta: ruta, cuerpo: cuerpo, cb: cb, intentos: 0 }); cola = c
+        siguiente()
+    }
+    function siguiente() {
+        if (mandando || cola.length === 0 || estado !== "conectado") return
+        mandando = true
+        let it = cola[0]
+        pedir("POST", it.ruta, it.cuerpo, function(st, d) {
+            mandando = false
+            if (st === 200 && d && d.ok) {
+                cola = cola.slice(1)
+                if (it.cb) it.cb(d.id)
+            } else if (++it.intentos >= 5 || (st >= 400 && st < 500)) {
+                console.log("wabot: no se pudo mandar", it.ruta, st, d ? d.error : "")
+                cola = cola.slice(1)
+            }
+            reintento.restart()
+        })
+    }
+    Timer { id: reintento; interval: 300; onTriggered: wa.siguiente() }
+    Timer { interval: 2000; repeat: true; running: wa.cola.length > 0; onTriggered: wa.siguiente() }
+}
