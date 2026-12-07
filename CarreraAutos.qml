@@ -507,7 +507,8 @@ Item {
     // ---------- Marchas y vueltas de cada motor ----------
     // Carriles 0, 2, 4 con 6 marchas; 1 y 3 con 5. La marcha sale de lo recorrido: la 1ª corta y
     // cada una más larga, y la última ocupa el 35 % final de la aceleración (en la recta, el 35 %
-    // final de la carrera; en los circuitos se llega antes y después solo se baja en las curvas).
+    // final de la carrera; en los circuitos se llega en el primer cuarto de vuelta y después solo
+    // se baja en las curvas).
     // En las curvas (la pista permite menos velocidad) baja marchas, y las sube al salir.
     // rpms: 0,3 ralentí .. 1 al máximo; el sonido va a playbackRate = rpm / 0,72.
     readonly property var cambiosDe: [6, 5, 6, 5, 6]
@@ -515,9 +516,11 @@ Item {
     property var marchas: [1, 1, 1, 1, 1]
     property var cortes: [0, 0, 0, 0, 0]          // segundos que faltan del corte al cambiar
     property var rates: [0.42, 0.42, 0.42, 0.42, 0.42]
-    readonly property real largoAceleracion: Math.min(largo, 31700)   // la recta mide 31711
-    // Aceleración a lo largo de la carrera: la velocidad crece parejo (lineal) durante largoAceleracion
-    // (en la recta, toda la carrera), de 0,55 a 1,3 (normalizado para que la carrera dure lo mismo).
+    // recta: acelera toda la carrera; circuitos: las marchas suben en el primer cuarto de vuelta
+    readonly property bool esRecta: circ.abierta
+    readonly property real largoAceleracion: esRecta ? largo : largoVuelta * 0.25
+    // Aceleración a lo largo de la carrera (solo en la recta): la velocidad crece parejo (lineal)
+    // de 0,55 a 1,3 (normalizado para que la carrera dure lo mismo).
     // Sigue habiendo cambios de velocidad al azar por auto y remates: puede ganar cualquiera.
     readonly property real acelA: 0.55
     readonly property real acelB: 0.75
@@ -528,7 +531,8 @@ Item {
         return LA / acelB * Math.log((acelA + acelB) / acelA) + (x - LA) / (acelA + acelB)
     }
     readonly property real acelNorm: integralInvAcel(largo) / largo
-    function factorAcel(x) { return (acelA + acelB * Math.max(0, Math.min(1, x / largoAceleracion))) * acelNorm }
+    // (solo en la recta: en los circuitos la velocidad es la de siempre y las vueltas duran igual)
+    function factorAcel(x) { return esRecta ? (acelA + acelB * Math.max(0, Math.min(1, x / largoAceleracion))) * acelNorm : 1 }
     function marchaIdeal(i, s) {
         let N = cambiosDe[i], p = Math.max(0, Math.min(1, s / largoAceleracion))
         // límites: marchas 1..N-1 en el 65 % (cada una 1,35 veces más larga), la N en el 35 % final
@@ -896,7 +900,7 @@ Item {
             let necesita = (largo - s[li]) / Math.max(0.3, tiempoCarrera - tCarrera)
             // (lo que falta se recorre con la aceleración que viene: se usa su promedio armónico)
             let falta = Math.max(1, largo - s[li])
-            let medioInv = (integralInvAcel(largo) - integralInvAcel(s[li])) / falta / acelNorm
+            let medioInv = esRecta ? (integralInvAcel(largo) - integralInvAcel(s[li])) / falta / acelNorm : 1
             let kObj = Math.min(1.5, Math.max(0.6, necesita * medioInv / Math.max(v[li], 1)))
             kVel += (kObj - kVel) * Math.min(1, dt * 2)
         }
