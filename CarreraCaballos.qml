@@ -98,6 +98,11 @@ Item {
     property string encuestaFichas: ""
     readonly property var opcionesFichas: ["20", "40", "60", "100", "Todo"]
     property string aviso: ""                   // ej. "Nico: no te alcanzan las fichas"
+    // Partida: al abrir el juego el bot pide que se anoten ("escribí yo"); las encuestas y la
+    // largada automática empiezan recién con "Comenzar partida". Después se puede sumar gente
+    // (escribiendo yo o votando): entra con las fichas del que va último.
+    property bool partidaIniciada: false
+    property bool avisoMandado: false
     // los que tienen 0 fichas ya no cuentan: quedaron afuera
     readonly property var activosEnLinea: enLinea.filter(n => fichasDe(n) > 0)
     readonly property var faltanApostar: activosEnLinea.filter(n => !apuestas.some(a => a.nombre === n))
@@ -235,7 +240,8 @@ Item {
     Connections {
         target: r.wa
         function onVoto(de, nombre, encuesta, opciones) { r.alVotar(nombre, encuesta, opciones) }
-        function onGrupoElegido() { r.carreraMandada = 0 }
+        function onGrupoElegido() { r.carreraMandada = 0; r.avisoMandado = false }
+        function onMensaje(de, nombre, texto) { if (texto.trim().toLowerCase() === "yo") r.anotar(nombre) }
     }
     Timer {
         // cuando WhatsApp está listo y hay carrera nueva: mandar las 2 encuestas
@@ -244,7 +250,16 @@ Item {
     }
     Timer { id: borrarAviso; interval: 6000; onTriggered: r.aviso = "" }
     function mandarEncuestas() {
-        if (!wa || !wa.listo || estado !== "eligiendo" || carreraMandada === numeroCarrera) return
+        if (!wa || !wa.listo) return
+        if (!partidaIniciada) {
+            // antes de empezar: un solo aviso para anotarse (borra lo que haya quedado de antes)
+            if (avisoMandado) return
+            avisoMandado = true
+            wa.nuevaRonda()
+            wa.enviar("🏁 Esperando participantes, escribí *yo* para participar")
+            return
+        }
+        if (estado !== "eligiendo" || carreraMandada === numeroCarrera) return
         carreraMandada = numeroCarrera
         encuestaNumero = ""; encuestaFichas = ""
         let corren = enCarrera.slice().sort((a, b) => a - b).map(k => k + " " + nombreDe(k))
@@ -253,8 +268,20 @@ Item {
         wa.encuesta("Carrera " + n + " · ¿A qué caballo apostás?", corren, function(id) { if (r.numeroCarrera === n) r.encuestaNumero = id })
         wa.encuesta("Carrera " + n + " · ¿Cuántas fichas?", opcionesFichas, function(id) { if (r.numeroCarrera === n) r.encuestaFichas = id })
     }
+    // alguien escribió "yo": queda en la lista de jugadores (con las fichas de entrada)
+    function anotar(n) {
+        if (enLinea.indexOf(n) >= 0) return
+        let l = enLinea.slice(); l.push(n); enLinea = l
+        if (jugadores[n] === undefined) { let j = Object.assign({}, jugadores); j[n] = fichasEntrada(); jugadores = j }
+        decir(n + " se anotó", false, n)
+    }
+    function comenzarPartida() {
+        partidaIniciada = true
+        carreraMandada = 0          // manda ya las encuestas de esta carrera
+        decir("¡Comienza la partida!")
+    }
     function alVotar(n, encuesta, opciones) {
-        if (estado !== "eligiendo") return
+        if (estado !== "eligiendo" || !partidaIniciada) return
         if (encuesta === "" || (encuesta !== encuestaNumero && encuesta !== encuestaFichas)) return   // de otra carrera
         if (enLinea.indexOf(n) < 0) { let l = enLinea.slice(); l.push(n); enLinea = l }
         if (jugadores[n] === undefined) { let j = Object.assign({}, jugadores); j[n] = fichasEntrada(); jugadores = j }
@@ -924,6 +951,8 @@ Item {
                 color: "white"; font.bold: true
                 font.pixelSize: r.estado === "cuenta" ? r.fs * 2.2 : r.fs * 1.2
                 text: {
+                    if (r.estado === "eligiendo" && !r.partidaIniciada)
+                        return "Esperando participantes: escriban yo en el grupo\n" + (r.enLinea.length ? r.enLinea.length + " anotados · tocá Comenzar partida" : "Todavía no se anotó nadie")
                     if (r.estado === "eligiendo") return r.listosTodos ? (r.segLargada > 0 ? "¡Apostaron todos! Largan en " + r.segLargada + "…\nSe puede cambiar la apuesta" : "¡Apostaron todos! Ya largan…") : "Apuestas abiertas" + (r.historial.length ? "\nÚltimos: " + r.historial.slice(0, 5).map(h => h.numero).join(" · ") : "")
                     if (r.estado === "cuenta") return String(r.cuenta)
                     if (r.orden.length > 0) return "¡Ganó el " + r.ganadorNum + "!"
@@ -974,6 +1003,16 @@ Item {
                 spacing: r.fs * 0.25
                 BotonG {
                     tam: r.fs * 0.5
+                    visible: !r.partidaIniciada
+                    activo: r.enLinea.length > 0
+                    texto: "🏁 Comenzar partida"
+                    nombre: r.enLinea.length > 0 ? "Comenzar la partida con " + r.enLinea.length + " anotados"
+                                                 : "Comenzar partida, no disponible: todavía no se anotó nadie"
+                    onClick: if (r.enLinea.length > 0) r.comenzarPartida()
+                }
+                BotonG {
+                    tam: r.fs * 0.5
+                    visible: r.partidaIniciada
                     texto: "▶ Largar"
                     nombre: r.puedeLargar ? "Largar la carrera" : "Largar, no disponible: falta que apueste " + r.faltanApostar.join(", ")
                     onClick: r.largar(true)
@@ -1103,7 +1142,7 @@ Item {
                 color: "transparent"; border.color: "#808080"; border.width: 1
                 Text {
                     anchors.centerIn: parent
-                    text: "Voten en las encuestas del grupo"
+                    text: r.partidaIniciada ? "Voten en las encuestas del grupo" : "Escriban yo en el grupo para anotarse"
                     color: "white"; font.bold: true; font.pixelSize: r.fs * 0.8
                     Accessible.role: Accessible.StaticText; Accessible.name: text
                 }

@@ -48,16 +48,22 @@ WhatsApp se ve en el menú y abajo en cada carrera.
 
 ## Cómo se juega
 
-1. En cada carrera el bot manda al grupo **2 encuestas**, y es lo único que manda:
+1. Al abrir el juego, el bot manda al grupo **"Esperando participantes, escribí *yo* para
+   participar"**. Cada uno que escribe **yo** queda anotado en la tabla de jugadores. Cuando
+   están todos, tocá **🏁 Comenzar partida** (abajo, en el celular, donde después aparece
+   **▶ Largar**). Recién ahí salen las encuestas, y la primera carrera espera a que apuesten
+   todos los anotados. Después se puede sumar gente sobre la marcha (escribiendo yo o votando):
+   entra con las fichas del que va último.
+2. En cada carrera el bot manda al grupo **2 encuestas**:
    **¿A qué caballo (o auto) apostás?** con los 5 que corren, y **¿Cuántas fichas?**
    (20, 40, 60, 100 o **Todo**). Al empezar la carrera siguiente borra todo lo de la anterior:
    sus encuestas y lo que escribió la gente (textos, fotos, stickers…). En el grupo queda solo
    la carrera en curso. Para borrar lo de los demás, la cuenta del bot tiene que ser
    administradora del grupo (por ejemplo, si el bot está vinculado a la cuenta de quien creó el
    grupo). Esa cuenta también puede jugar: sus votos cuentan con su nombre de WhatsApp.
-2. Cada jugador vota en las dos. Su nombre en el juego es el de su WhatsApp (si dos se
+3. Cada jugador vota en las dos. Su nombre en el juego es el de su WhatsApp (si dos se
    llaman igual, al segundo se le agrega un número). Se puede cambiar el voto hasta la largada.
-3. A la izquierda de la pantalla hay una **tabla fija**, con filas y columnas como una
+4. A la izquierda de la pantalla hay una **tabla fija**, con filas y columnas como una
    planilla: **Jugador**, **Fichas** (las que le quedan), **Caballo** (o **Auto**) votado en
    esta carrera, con su color, **Monto** apostado (en gris si lo votó pero la apuesta no vale,
    por ejemplo porque no le alcanzan las fichas; "—" si todavía no votó) y **Puesto**: en qué
@@ -67,16 +73,16 @@ WhatsApp se ve en el menú y abajo en cada carrera.
    si vuelve a votar, entra como nuevo). Están en la carrera
    los que votaron en ella y los que apostaron en la anterior. Si a alguien no le
    alcanzan las fichas, se avisa arriba en la pantalla.
-4. Cuando apostaron todos hay una pausa de 5 segundos para corregir
+5. Cuando apostaron todos hay una pausa de 5 segundos para corregir
    (si alguien cambia su voto, vuelve a 5); después la carrera larga sola (cuenta 3, 2, 1 y disparo; en autos, con un semáforo en el
    medio de la pantalla: una roja y dos amarillas con un pitido cada una, y todas verdes para largar).
    **▶ Largar** (en el celular) larga igual aunque falte alguien: el que no votó no juega esa carrera.
-5. En la de autos, arriba se ve en qué vuelta va el puntero (se anuncia cada vuelta y la
+6. En la de autos, arriba se ve en qué vuelta va el puntero (se anuncia cada vuelta y la
    **última vuelta**; en la recta, cuántos metros faltan) y a la derecha hay un mapa del circuito
    con los 5 autos.
    Al final hay cámara lenta (0,4x): los últimos 2 segundos en caballos y el último en autos, y la cámara se pone horizontal sobre
    la línea de llegada.
-6. Al terminar aparece el orden de llegada y cuánto ganó o perdió cada uno.
+7. Al terminar aparece el orden de llegada y cuánto ganó o perdió cada uno.
    La cámara enfoca al ganador y el cuadro de resultados queda a la derecha.
    **Otra carrera (10)** arranca sola a los 10 segundos si nadie la toca.
 

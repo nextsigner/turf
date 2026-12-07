@@ -8,7 +8,8 @@ import unik.UnikQProcess 1.0
 // - Arranca wabot si no está corriendo.
 // - Mientras no esté vinculado, ofrece el QR (qrUrl) o el código (pedirCodigo).
 // - El grupo del juego se elige escribiendo "turf" en ese grupo. Queda guardado.
-// - Lo único que manda al grupo son las encuestas de cada carrera (encuesta()). Al empezar
+// - Al abrir un juego manda un aviso para anotarse ("escribí yo", enviar()); después, en cada
+//   carrera, solo las 2 encuestas (encuesta()). Al empezar
 //   una carrera nueva (nuevaRonda()) borra todo lo de la anterior: sus encuestas y lo que
 //   escribió la gente (textos, fotos, stickers…; para borrar lo de otros, la cuenta del bot
 //   tiene que ser administradora del grupo). En el grupo queda solo la carrera en curso.
@@ -38,6 +39,7 @@ Item {
 
     // de: id de WhatsApp; nombre: el de su WhatsApp (único en el juego)
     signal voto(string de, string nombre, string encuesta, var opciones)
+    signal mensaje(string de, string nombre, string texto)      // textos del grupo (ej. "yo" para anotarse)
     signal grupoElegido()
 
     function carpeta() { try { return unik.getPath(4) + "/wabot" } catch (e) { return "" } }
@@ -157,7 +159,12 @@ Item {
             return
         }
         if (e.chat !== grupo) return
-        if (e.tipo === "mensaje" || e.tipo === "otro") { anotarParaBorrar(e); return }
+        if (e.tipo === "otro") { anotarParaBorrar(e); return }
+        if (e.tipo === "mensaje") {
+            anotarParaBorrar(e)
+            mensaje(e.de, nombreDeJugador(e.de, e.nombre || ""), e.texto)
+            return
+        }
         if (e.tipo !== "voto") return
         voto(e.de, nombreDeJugador(e.de, e.nombre || ""), e.encuesta, e.opciones || [])
     }
@@ -215,7 +222,19 @@ Item {
         try { crearCarpeta(); unik.setFile(archivoEnviadas(), JSON.stringify(enviadas)) } catch (e) {}
     }
 
-    // ---------- encuestas (en orden, de a una; reintenta si se cortó) ----------
+    // ---------- mensajes y encuestas (en orden, de a uno; reintenta si se cortó) ----------
+    // texto al grupo (se borra al empezar la carrera siguiente, como todo lo demás)
+    function enviar(texto) {
+        if (grupo === "") return
+        let c = cola.slice(), chat = grupo
+        c.push({ ruta: "/enviar", cuerpo: { chat: chat, texto: texto },
+                 cb: function(id) {
+                     let l = wa.enviadas.slice(); l.push({ chat: chat, id: id }); wa.enviadas = l
+                     wa.guardarEnviadas()
+                 }, intentos: 0 })
+        cola = c
+        siguiente()
+    }
     property var cola: []
     property bool mandando: false
     function encuesta(pregunta, opciones, cb) {
@@ -241,7 +260,7 @@ Item {
                 cola = cola.slice(1)
                 if (it.cb) it.cb(d.id)
             } else if (++it.intentos >= 5 || (st >= 400 && st < 500)) {
-                let que = it.ruta === "/borrar" ? "borrar un mensaje" : "mandar la encuesta"
+                let que = it.ruta === "/borrar" ? "borrar un mensaje" : (it.ruta === "/enviar" ? "mandar el aviso" : "mandar la encuesta")
                 problema = "No se pudo " + que + " (" + st + (d && d.error ? ": " + d.error : "") + ")"
                 console.log("wabot:", problema)
                 cola = cola.slice(1)
