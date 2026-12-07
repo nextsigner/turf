@@ -162,7 +162,10 @@ Item {
     property real camZ: 0
     property real camYaw: 0
     property real camPitch: 0
-    property bool musicaOn: true
+    // ajustes del engranaje (main.qml): calidad 0 baja, 1 media, 2 alta; sombras, partículas, música y voz
+    property var ajustes: null
+    readonly property int calidad: ajustes ? ajustes.calidad : 1
+    readonly property bool musicaOn: ajustes ? ajustes.musica : true
     readonly property var canciones: ["musica/galope.ogg", "musica/cabalgata.ogg", "musica/persecucion.ogg", "musica/fanfarria.ogg"]
     property int cancion: 0
 
@@ -548,7 +551,7 @@ Item {
     property var colaVoz: []
     property double vozLibreDesde: 0
     function decir(t, urgente, clave) {
-        if (!voz) return
+        if (!voz || (ajustes && !ajustes.voz)) return
         if (urgente) {
             colaVoz = []
             try { voz.stop() } catch (e) {}
@@ -945,8 +948,9 @@ Item {
         environment: SceneEnvironment {
             clearColor: "#0a1020"
             backgroundMode: SceneEnvironment.Color
-            antialiasingMode: SceneEnvironment.MSAA
-            antialiasingQuality: SceneEnvironment.Medium     // la más liviana (Low no existe)
+            // calidad baja: sin suavizado de bordes; media: MSAA medio (2x); alta: MSAA alto (4x)
+            antialiasingMode: r.calidad === 0 ? SceneEnvironment.NoAA : SceneEnvironment.MSAA
+            antialiasingQuality: r.calidad === 2 ? SceneEnvironment.High : SceneEnvironment.Medium
         }
 
         // Cámara única en perspectiva: alta, del lado sur, sigue al grupo (como un helicóptero).
@@ -969,9 +973,9 @@ Item {
         DirectionalLight {
             eulerRotation.x: cieloEsc.solAltura; eulerRotation.y: cieloEsc.solGiro
             color: cieloEsc.solColor; brightness: cieloEsc.solBrillo
-            castsShadow: true
+            castsShadow: r.ajustes ? r.ajustes.sombras : true
             shadowFactor: cieloEsc.sombra
-            shadowMapQuality: Light.ShadowMapQualityMedium
+            shadowMapQuality: r.calidad === 0 ? Light.ShadowMapQualityLow : (r.calidad === 2 ? Light.ShadowMapQualityHigh : Light.ShadowMapQualityMedium)
             shadowMapFar: 3600
             csmNumSplits: 1
         }
@@ -1115,8 +1119,9 @@ Item {
             Model { castsShadows: false; source: Qt.resolvedUrl("gente/pelo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + r.circ.nombre + "_pelos.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
         }
-        // árboles del fondo (tronco y copa redonda o de pino)
+        // árboles del fondo (tronco y copa redonda o de pino); en calidad baja no se dibujan
         Node {
+            visible: r.calidad > 0
             Model { castsShadows: false; source: Qt.resolvedUrl("fondo/tronco.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_" + r.circ.nombre + "_troncos.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.95 } }
             Model { castsShadows: false; source: Qt.resolvedUrl("fondo/copa.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_" + r.circ.nombre + "_copas.xml") }
@@ -1127,6 +1132,7 @@ Item {
 
         // humo de las gomas y chispas (si el módulo de partículas no está, no se carga y no pasa nada)
         Loader3D {
+            active: r.ajustes ? r.ajustes.particulas : true
             source: Qt.resolvedUrl("HumoAutos.qml")
             onLoaded: item.carrera = r
         }
@@ -1332,12 +1338,6 @@ Item {
                     texto: "▶ Largar"
                     nombre: r.puedeLargar ? "Largar la carrera" : "Largar, no disponible: falta que apueste " + r.faltanApostar.join(", ")
                     onClick: r.largar(true)
-                }
-                BotonG {
-                    tam: r.fs * 0.5
-                    texto: r.musicaOn ? "♪ Música: sí" : "♪ Música: no"
-                    nombre: r.musicaOn ? "Música encendida. Tocar para apagar" : "Música apagada. Tocar para encender"
-                    onClick: r.musicaOn = !r.musicaOn
                 }
                 BotonG {
                     tam: r.fs * 0.5

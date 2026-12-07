@@ -117,7 +117,7 @@ WhatsApp se ve en el menú y abajo en cada carrera.
 Cada uno lleva su número en las puertas y en el techo. Los faros y las luces traseras brillan,
 más de noche.
 
-Las dos tienen gradas con público y música de fondo (botón **♪ Música**, 4 temas originales,
+Las dos tienen gradas con público y música de fondo (4 temas originales,
 uno distinto en cada carrera); la de autos además tiene torres de luz y ruido de motores.
 El sonido sale por el Bluetooth o los auriculares si están conectados.
 
@@ -144,6 +144,15 @@ frente y cómo vienen (en caballos también avisa los últimos 300 metros).
 Los avisos de voz se ponen en fila: cada uno espera a que termine el anterior. Si un jugador
 cambia su apuesta antes de que se lea, se lee solo la última. La cuenta, la largada y el
 ganador se dicen en el momento.
+
+## Ajustes
+
+El **engranaje ⚙** de arriba a la derecha abre los ajustes, que quedan guardados en el celular:
+
+- **Calidad de imagen**: baja (sin suavizado de bordes, sombras más simples y sin los árboles
+  del fondo: más fluido), media o alta (suavizado y sombras de más calidad).
+- **Sombras**, **Partículas** (polvo de los caballos, humo y chispas de los autos), **Música** y
+  **Voz** (el relato): sí o no.
 
 ## Cómo está hecho
 

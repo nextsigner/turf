@@ -55,7 +55,7 @@ Window {
             errorCarga = archivo() + " no quedó lista (estado " + c.status + ")"
             return
         }
-        let o = c.createObject(contenedor, { fs: Qt.binding(function() { return w.fs }), wa: wa })
+        let o = c.createObject(contenedor, { fs: Qt.binding(function() { return w.fs }), wa: wa, ajustes: ajustes })
         if (!o) {
             errorCarga = "Error al crear " + archivo() + ":\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes()
             return
@@ -77,6 +77,111 @@ Window {
     }
 
     WhatsApp { id: wa }
+
+    // ---------- Ajustes (engranaje arriba a la derecha); quedan guardados en el celular ----------
+    QtObject {
+        id: ajustes
+        property int calidad: 1          // 0 baja, 1 media, 2 alta
+        property bool sombras: true
+        property bool particulas: true
+        property bool musica: true
+        property bool voz: true
+        property bool cargados: false
+        function archivo() { try { return unik.getPath(4) + "/turf_ajustes.json" } catch (e) { return "" } }
+        function cargar() {
+            try {
+                if (unik.fileExist(archivo())) {
+                    let d = JSON.parse(unik.getFile(archivo()))
+                    if (d.calidad !== undefined) calidad = d.calidad
+                    if (d.sombras !== undefined) sombras = d.sombras
+                    if (d.particulas !== undefined) particulas = d.particulas
+                    if (d.musica !== undefined) musica = d.musica
+                    if (d.voz !== undefined) voz = d.voz
+                }
+            } catch (e) {}
+            cargados = true
+        }
+        function guardar() {
+            if (!cargados) return
+            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, sombras: sombras, particulas: particulas, musica: musica, voz: voz })) } catch (e) {}
+        }
+        onCalidadChanged: guardar()
+        onSombrasChanged: guardar()
+        onParticulasChanged: guardar()
+        onMusicaChanged: guardar()
+        onVozChanged: guardar()
+        Component.onCompleted: cargar()
+    }
+    property bool verAjustes: false
+
+    // botón engranaje
+    Rectangle {
+        z: 800
+        visible: w.errorCarga === "" && !w.verLog
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.topMargin: contenedor.SafeArea.margins.top + w.fs * 0.3
+        anchors.rightMargin: contenedor.SafeArea.margins.right + w.fs * 0.3
+        width: w.fs * 2.6; height: width; radius: width / 2
+        color: w.verAjustes ? "#ffd040" : "#d0000000"
+        border.color: "white"; border.width: 2
+        Text {
+            anchors.centerIn: parent
+            text: "⚙"
+            color: w.verAjustes ? "black" : "white"
+            font.bold: true; font.pixelSize: w.fs * 1.7
+        }
+        MouseArea { anchors.fill: parent; onClicked: w.verAjustes = !w.verAjustes }
+        Accessible.role: Accessible.Button
+        Accessible.name: w.verAjustes ? "Cerrar ajustes" : "Ajustes"
+        Accessible.onPressAction: w.verAjustes = !w.verAjustes
+    }
+
+    // menú de ajustes
+    Rectangle {
+        z: 790
+        visible: w.verAjustes && w.errorCarga === "" && !w.verLog
+        anchors.fill: parent
+        color: "#c0000000"
+        MouseArea { anchors.fill: parent; onClicked: w.verAjustes = false }     // tocar afuera: cerrar
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - w.fs * 2, colAj.implicitWidth + w.fs * 2)
+            height: Math.min(parent.height - w.fs * 2, colAj.implicitHeight + w.fs * 2)
+            color: "black"; border.color: "white"; border.width: 3; radius: w.fs * 0.6
+            MouseArea { anchors.fill: parent }      // que tocar el panel no lo cierre
+            Flickable {
+                anchors.fill: parent; anchors.margins: w.fs
+                contentWidth: colAj.implicitWidth; contentHeight: colAj.implicitHeight; clip: true
+                Column {
+                    id: colAj
+                    width: w.fs * 21             // ancho fijo (Opcion usa el ancho de la columna)
+                    spacing: w.fs * 0.6
+                    Text {
+                        text: "⚙ Ajustes"
+                        color: "#ffd040"; font.bold: true; font.pixelSize: w.fs * 1.4
+                        Accessible.role: Accessible.Heading; Accessible.name: "Ajustes"
+                    }
+                    FilaAjuste {
+                        titulo: "Calidad de imagen"
+                        opciones: ["Baja", "Media", "Alta"]
+                        elegida: ajustes.calidad
+                        onElegir: (i) => ajustes.calidad = i
+                    }
+                    FilaAjuste { titulo: "Sombras"; opciones: ["Sí", "No"]; elegida: ajustes.sombras ? 0 : 1; onElegir: (i) => ajustes.sombras = (i === 0) }
+                    FilaAjuste { titulo: "Partículas"; opciones: ["Sí", "No"]; elegida: ajustes.particulas ? 0 : 1; onElegir: (i) => ajustes.particulas = (i === 0) }
+                    FilaAjuste { titulo: "Música"; opciones: ["Sí", "No"]; elegida: ajustes.musica ? 0 : 1; onElegir: (i) => ajustes.musica = (i === 0) }
+                    FilaAjuste { titulo: "Voz"; opciones: ["Sí", "No"]; elegida: ajustes.voz ? 0 : 1; onElegir: (i) => ajustes.voz = (i === 0) }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Calidad baja: sin suavizado de bordes, sombras más simples y sin los árboles del fondo (más fluido)."
+                        color: "#c0c0c0"; font.bold: true; font.pixelSize: w.fs * 0.7
+                    }
+                    Opcion { texto: "Cerrar"; onClick: w.verAjustes = false }
+                }
+            }
+        }
+    }
 
     // ---------- Menú: ¿qué carrera? ----------
     Rectangle {
@@ -187,6 +292,44 @@ Window {
                     }
                     Opcion { texto: "Salir"; onClick: Qt.quit() }
                 }
+            }
+        }
+    }
+
+    // una fila del menú de ajustes: título y botones (el elegido, amarillo)
+    component FilaAjuste: Row {
+        id: fa
+        property string titulo: ""
+        property var opciones: []
+        property int elegida: 0
+        signal elegir(int i)
+        spacing: w.fs * 0.5
+        Text {
+            width: w.fs * 7.5
+            anchors.verticalCenter: parent.verticalCenter
+            text: fa.titulo
+            color: "white"; font.bold: true; font.pixelSize: w.fs
+        }
+        Repeater {
+            model: fa.opciones
+            delegate: Rectangle {
+                required property int index
+                required property string modelData
+                width: Math.max(w.fs * 3.6, tx.implicitWidth + w.fs * 1.2); height: w.fs * 2.2
+                radius: w.fs * 0.4
+                color: index === fa.elegida ? "#ffd040" : "black"
+                border.color: "white"; border.width: 2
+                Text {
+                    id: tx
+                    anchors.centerIn: parent
+                    text: modelData
+                    color: index === fa.elegida ? "black" : "white"
+                    font.bold: true; font.pixelSize: w.fs
+                }
+                MouseArea { anchors.fill: parent; onClicked: fa.elegir(index) }
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: fa.titulo + ": " + modelData + (index === fa.elegida ? ", elegido" : "")
+                Accessible.onPressAction: fa.elegir(index)
             }
         }
     }
