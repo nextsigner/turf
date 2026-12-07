@@ -534,10 +534,11 @@ Item {
         let txt = []
         for (let k = 0; k < 5; k++) txt.push((k + 1) + "º " + enCarrera[idx[k]])
         ranking = txt.join("  ")
-        posiciones = idx.map(i => enCarrera[i])
+        let pn = idx.map(i => enCarrera[i])
+        if (pn.join() !== posiciones.join()) posiciones = pn       // así la tabla no se recalcula en cada cuadro
         relatar(idx, z, 35, dt)
         let punta = Math.max.apply(null, z) + 50
-        metrosFaltan = Math.max(0, (largo - punta) * metrosPorUnidad)
+        metrosFaltan = Math.round(Math.max(0, (largo - punta) * metrosPorUnidad) / 5) * 5    // de a 5 m: el texto no cambia en cada cuadro
         if (!relUltimos && orden.length === 0 && metrosFaltan < 300) {
             relUltimos = true
             decir("¡Últimos 300 metros! Adelante " + nombreDe(posiciones[0]), false, "relato")
@@ -695,15 +696,18 @@ Item {
             castsShadow: r.ajustes ? r.ajustes.sombras : true
             shadowFactor: cieloEsc.sombra
             shadowMapQuality: r.calidad === 0 ? Light.ShadowMapQualityLow : (r.calidad === 2 ? Light.ShadowMapQualityHigh : Light.ShadowMapQualityMedium)
-            shadowMapFar: 2600
+            // la sombra cubre solo hasta un poco más allá del grupo (más nítida y más liviana)
+            shadowMapFar: Math.min(2600, r.camDist + 900)
             csmNumSplits: 1
         }
-        DirectionalLight { eulerRotation.x: -25; eulerRotation.y: 120; color: cieloEsc.rellenoColor; brightness: cieloEsc.rellenoBrillo }
-        DirectionalLight { eulerRotation.x: 60; brightness: 0.15 }
+        // relleno (y la luz suave de arriba que había antes, ahora como luz ambiente: una luz menos por píxel)
+        DirectionalLight { eulerRotation.x: -25; eulerRotation.y: 120; color: cieloEsc.rellenoColor; brightness: cieloEsc.rellenoBrillo
+                           ambientColor: Qt.rgba(0.11, 0.11, 0.11, 1) }
 
         // pasto (textura repetida en espejo, así no se notan las uniones; una baldosa = 80 unidades)
         Model {
             source: "#Rectangle"; eulerRotation.x: -90; y: -0.5; z: r.largo / 2
+            castsShadows: false
             scale: Qt.vector3d(30, (r.largo + 3000) / 100, 1)
             materials: PrincipledMaterial {
                 baseColor: "#d8d8d8"
@@ -722,6 +726,7 @@ Item {
         // pista de tierra (una baldosa = 60 unidades). Las líneas de los carriles van encima (y: 0.3).
         Model {
             source: "#Rectangle"; eulerRotation.x: -90; y: 0; z: r.largo / 2
+            castsShadows: false
             scale: Qt.vector3d(3.3, (r.largo + 800) / 100, 1)
             materials: PrincipledMaterial {
                 baseColor: "#c8bcb0"
@@ -737,75 +742,19 @@ Item {
                 roughness: 1
             }
         }
-        // líneas de los carriles
-        Repeater3D {
-            model: 6
-            delegate: Model {
-                required property int index
-                source: "#Rectangle"; eulerRotation.x: -90; y: 0.3; z: r.largo / 2
-                x: -131.25 + 52.5 * index
-                scale: Qt.vector3d(0.012, r.largo / 100, 1)
-                materials: PrincipledMaterial { baseColor: "#f0e8d8"; roughness: 1 }
-            }
-        }
-        // barandas blancas
-        Repeater3D {
-            model: 2
-            delegate: Model {
-                required property int index
-                source: "#Cube"
-                x: index === 0 ? -168 : 168; y: 22; z: r.largo / 2
-                scale: Qt.vector3d(0.02, 0.025, (r.largo + 800) / 100)
-                materials: PrincipledMaterial { baseColor: "white"; roughness: 0.5 }
-            }
-        }
-        // postes de las barandas
-        Repeater3D {
-            model: Math.floor((r.largo + 800) / 150) * 2
-            delegate: Model {
-                required property int index
-                source: "#Cube"
-                x: index % 2 === 0 ? -168 : 168; y: 11
-                z: -400 + Math.floor(index / 2) * 150
-                scale: Qt.vector3d(0.025, 0.22, 0.025)
-                materials: PrincipledMaterial { baseColor: "white"; roughness: 0.5 }
-            }
-        }
-        // carteles de distancia cada 100 m (postes rojos)
-        Repeater3D {
-            model: Math.floor(r.largo / 300) - 1
-            delegate: Model {
-                required property int index
-                source: "#Cube"
-                x: -182; y: 30; z: (index + 1) * 300
-                scale: Qt.vector3d(0.06, 0.6, 0.06)
-                materials: PrincipledMaterial { baseColor: "#d03030"; roughness: 0.6 }
-            }
-        }
-        // línea de largada
+        // utilería de la pista con instancias (herramientas/utileria.py): líneas de los carriles, de largada y
+        // de llegada a cuadros (rectángulos en el piso); barandas, postes, carteles de distancia, columnas
+        // del techo y arco de llegada (cubos). Antes eran ~170 modelos sueltos; así son 2 dibujos.
         Model {
-            source: "#Rectangle"; eulerRotation.x: -90; y: 0.4; z: 0
-            scale: Qt.vector3d(2.625, 0.06, 1)
+            source: "#Rectangle"; castsShadows: false
+            instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_utileria_planos.xml") }
             materials: PrincipledMaterial { baseColor: "white"; roughness: 1 }
         }
-        // línea de llegada a cuadros
-        Repeater3D {
-            model: 42
-            delegate: Model {
-                required property int index
-                readonly property int col: index % 21
-                readonly property int fila: Math.floor(index / 21)
-                source: "#Rectangle"; eulerRotation.x: -90; y: 0.5
-                x: -131.25 + 12.5 * col + 6.25
-                z: r.largo - 3 + fila * 6
-                scale: Qt.vector3d(0.125, 0.06, 1)
-                materials: PrincipledMaterial { baseColor: (col + fila) % 2 === 0 ? "white" : "black"; roughness: 1 }
-            }
+        Model {
+            source: "#Cube"; castsShadows: false
+            instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_utileria_cubos.xml") }
+            materials: PrincipledMaterial { baseColor: "white"; roughness: 0.55 }
         }
-        // arco de llegada
-        Model { source: "#Cube"; x: -168; y: 70; z: r.largo; scale: Qt.vector3d(0.06, 1.4, 0.06); materials: PrincipledMaterial { baseColor: "white" } }
-        Model { source: "#Cube"; x: 168; y: 70; z: r.largo; scale: Qt.vector3d(0.06, 1.4, 0.06); materials: PrincipledMaterial { baseColor: "white" } }
-        Model { source: "#Cube"; x: 0; y: 140; z: r.largo; scale: Qt.vector3d(3.45, 0.18, 0.06); materials: PrincipledMaterial { baseColor: "#d03030" } }
 
         // ---------- Gradas con público (del lado de enfrente) ----------
         Repeater3D {
@@ -857,15 +806,6 @@ Item {
             source: "#Cube"; x: 272; y: 165; z: (r.largo + 100) / 2; eulerRotation.z: 8
             scale: Qt.vector3d(1.7, 0.04, (r.largo + 700) / 100)
             materials: PrincipledMaterial { baseColor: "#b03030"; roughness: 0.7 }
-        }
-        Repeater3D {
-            model: Math.floor((r.largo + 700) / 400) + 1
-            delegate: Model {
-                required property int index
-                source: "#Cube"; x: 198; y: 75; z: -300 + index * 400
-                scale: Qt.vector3d(0.04, 1.5, 0.04)
-                materials: PrincipledMaterial { baseColor: "white"; roughness: 0.6 }
-            }
         }
 
         // ---------- Gateras de largada: un box por carril con dos puertas que se abren hacia adelante ----------

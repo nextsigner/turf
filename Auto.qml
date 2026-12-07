@@ -43,22 +43,9 @@ Node {
         cullMode: Material.NoCulling
     }
 
-    // luz de los faros: un cono hacia adelante y un poco hacia abajo (la SpotLight mira a -Z: se gira 180°).
-    // Sin atenuación por distancia (con atenuación casi no llegaba al asfalto).
-    SpotLight {
-        position: Qt.vector3d(0, a.m.faroY, a.m.punta - 2)
-        eulerRotation: Qt.vector3d(-12, 180, 0)
-        color: "#fff6e0"
-        brightness: 2.2 * a.faros
-        coneAngle: 50
-        innerConeAngle: 20
-        constantFade: 1
-        linearFade: 0
-        quadraticFade: 0
-        castsShadow: false
-        visible: a.faros > 0.5
-    }
-    // y los dos haces de los faros en el piso, uno delante de cada faro: salen angostos y se
+    // (antes había además una SpotLight por auto: 5 luces más que calculaba cada píxel de la escena
+    // al atardecer y de noche. Se sacó: los haces del piso de abajo ya muestran los faros.)
+    // los dos haces de los faros en el piso, uno delante de cada faro: salen angostos y se
     // abren en abanico hasta juntarse adelante (pista/luzfaro.png, herramientas/luzfaro.py).
     // Se suman a lo que haya abajo: siempre se ven.
     Repeater3D {

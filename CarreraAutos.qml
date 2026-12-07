@@ -185,6 +185,8 @@ Item {
     property var proxCambio: [3, 3, 3, 3, 3]        // segundos hasta pensar un cambio "por gusto"
     property var frenadas: [0, 0, 0, 0, 0]          // 0..1: cuánto frena cada auto (humo de las gomas)
     property var chispas: [0, 0, 0, 0, 0]           // 1 si pasa por el piano en una curva (chispas)
+    property var qs: []                             // posición y rumbo de cada auto (posAuto), una vez por cuadro
+    function calcularQs() { qs = [0, 1, 2, 3, 4].map(i => posAuto(i, ss[i])) }
     function carrilesReiniciar() {
         desvios = [-100, -50, 0, 50, 100]; carrilObj = [0, 1, 2, 3, 4]; latVel = [0, 0, 0, 0, 0]
         proxCambio = [0, 0, 0, 0, 0].map(() => 2 + 4 * Math.random())
@@ -601,6 +603,7 @@ Item {
         ss = [0, 0, 0, 0, 0]
         carrilesReiniciar()
         vs = [0, 0, 0, 0, 0]
+        calcularQs()
         vueltaPuntero = 1
         motor.stop()
         orden = []
@@ -650,6 +653,7 @@ Item {
         relatoReiniciar()
         cuotasCarrera = cuotas()
         carrilesReiniciar()
+        calcularQs()
         luces = 0
         frenadas = [0, 0, 0, 0, 0]; chispas = [0, 0, 0, 0, 0]
         cuenta = 3
@@ -798,6 +802,7 @@ Item {
             }
         }
         ss = s; vs = v; giros = g
+        calcularQs()
         if (o.length !== orden.length) orden = o
 
         // posiciones en vivo
@@ -813,10 +818,11 @@ Item {
         let txt = []
         for (let k = 0; k < 5; k++) txt.push((k + 1) + "º " + enCarrera[idx[k]])
         ranking = txt.join("  ")
-        posiciones = idx.map(i => enCarrera[i])
+        let pn = idx.map(i => enCarrera[i])
+        if (pn.join() !== posiciones.join()) posiciones = pn       // así la tabla no se recalcula en cada cuadro
         relatar(idx, s, 150, dt)
         let punta = Math.max.apply(null, s)
-        metrosFaltan = Math.max(0, (largo - punta) * metrosPorUnidad)
+        metrosFaltan = Math.round(Math.max(0, (largo - punta) * metrosPorUnidad) / 5) * 5    // de a 5 m: el texto no cambia en cada cuadro
         let vu = Math.min(vueltas, Math.floor(punta / largoVuelta) + 1)
         if (vu !== vueltaPuntero) {
             vueltaPuntero = vu
@@ -978,11 +984,13 @@ Item {
             castsShadow: r.ajustes ? r.ajustes.sombras : true
             shadowFactor: cieloEsc.sombra
             shadowMapQuality: r.calidad === 0 ? Light.ShadowMapQualityLow : (r.calidad === 2 ? Light.ShadowMapQualityHigh : Light.ShadowMapQualityMedium)
-            shadowMapFar: 3600
+            // la sombra cubre solo hasta un poco más allá del grupo (más nítida y más liviana)
+            shadowMapFar: Math.min(3600, r.camDist + 1200)
             csmNumSplits: 1
         }
-        DirectionalLight { eulerRotation.x: -25; eulerRotation.y: 120; color: cieloEsc.rellenoColor; brightness: cieloEsc.rellenoBrillo }
-        DirectionalLight { eulerRotation.x: 60; brightness: 0.15 }
+        // relleno (y la luz suave de arriba que había antes, ahora como luz ambiente: una luz menos por píxel)
+        DirectionalLight { eulerRotation.x: -25; eulerRotation.y: 120; color: cieloEsc.rellenoColor; brightness: cieloEsc.rellenoBrillo
+                           ambientColor: Qt.rgba(0.11, 0.11, 0.11, 1) }
 
         // pasto (textura repetida en espejo, así no se notan las uniones; una baldosa = 80 unidades)
         Model {
@@ -1143,7 +1151,7 @@ Item {
             model: 5
             delegate: Auto {
                 required property int index
-                readonly property var q: r.posAuto(index, r.ss[index])
+                readonly property var q: r.qs.length === 5 ? r.qs[index] : r.posAuto(index, r.ss[index])
                 // faros: fuertes de noche, medianos al atardecer, suaves de día
                 faros: [0.25, 0.6, 1, 0.35][r.cielo]
                 numero: r.enCarrera[index]
