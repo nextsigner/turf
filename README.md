@@ -80,11 +80,13 @@ WhatsApp se ve en el menú y abajo en cada carrera.
 ### Torneo
 
 - Cada jugador empieza con 100 fichas. El que entra con el torneo ya empezado, entra con las
-  mismas fichas que el que va último (de los que todavía tienen). Si su caballo o auto gana, cobra lo apostado por la
-  **cuota**: al que tiene menos apuestas, más paga (de 1,5 a 10; sin apuestas, todos pagan 5).
-  Las cuotas cambian mientras se apuesta y quedan fijas al largar. Si sale 2º, se le devuelve
-  lo apostado (no gana ni pierde). En el resultado se ve, por ejemplo, "cobró 190 (+90)" (apostó
-  100 a cuota 1,9), "recuperó 100 (+0, salió 2º)" o "perdió 100 (−100)".
+  mismas fichas que el que va último (de los que todavía tienen).
+- Si su caballo o auto gana, cobra lo apostado **x4** si fue el único que le apostó, o **x2,5**
+  si le apostaron 2 o más (cada uno). Queda fijo al largar. Si sale 2º, se le devuelve lo
+  apostado (no gana ni pierde).
+- En el resultado se ve cuánto cobró o perdió cada uno y sus fichas antes y después, por
+  ejemplo "cobró 250 (+150) · 100 → 250" (apostó 100 y ganó junto con otro),
+  "recuperó 100 (+0, salió 2º) · 100 → 100" o "perdió 100 (−100) · 100 → 0".
 - Con 0 fichas aparece **"FULANO" PERDIÓ** y queda afuera: ya no hace falta su apuesta para largar.
 - Si queda un solo jugador con fichas, ese gana sin llegar a 500.
 - El primero que llega a 500 fichas: **"FULANO" GANÓ** y se muestra la tabla de posiciones

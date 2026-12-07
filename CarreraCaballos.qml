@@ -64,17 +64,17 @@ Item {
     property var apuestas: []                   // {nombre, caballo, monto}
     property var resultados: ({})               // nombre -> {gano, cambio}
     readonly property var montosValidos: [20, 40, 60, 100]   // o "todo" (todas las fichas)
-    // Cuotas: cuánto paga cada uno según cuánto le apostaron (como en el hipódromo: al que tiene
-    // menos apuestas, más paga). Sin apuestas, todos pagan 5. Entre 1,5 y 10. Quedan fijas al largar.
+    // Multiplicador: si al ganador le apostó un solo jugador, cobra lo apostado x4; si le
+    // apostaron 2 o más, cada uno cobra lo apostado x2,5. Queda fijo al largar.
     property var cuotasCarrera: ({})
     function cuotas() {
-        let total = 0, por = {}
-        for (const a of apuestas) { total += a.monto; por[a.caballo] = (por[a.caballo] || 0) + a.monto }
+        let cuantos = {}
+        for (const a of apuestas) cuantos[a.caballo] = (cuantos[a.caballo] || 0) + 1
         let c = {}
-        for (const k of enCarrera) c[k] = Math.round(Math.max(1.5, Math.min(10, (total + 100) / ((por[k] || 0) + 20))) * 10) / 10
+        for (const k of enCarrera) c[k] = (cuantos[k] || 0) >= 2 ? 2.5 : 4
         return c
     }
-    function cuotaDe(k) { let c = estado === "eligiendo" ? cuotas() : cuotasCarrera; return c[k] || 5 }
+    function cuotaDe(k) { let c = estado === "eligiendo" ? cuotas() : cuotasCarrera; return c[k] || 4 }
     // Historial de esta sesión: los últimos ganadores (el más nuevo primero)
     property var historial: []
     function victorias(k) { let n = 0; for (const h of historial) if (h.numero === k) n++; return n }
@@ -308,14 +308,16 @@ Item {
         for (const a of apuestas) {
             let gano = a.caballo === ganadorNum
             let segundo = !gano && a.caballo === segundoNum
-            // gana: cobra lo apostado por la cuota; 2º: se le devuelve lo apostado; si no, lo pierde
-            let cambio = gano ? Math.round(a.monto * (cuotasCarrera[a.caballo] || 5)) - a.monto : (segundo ? 0 : -a.monto)
-            j[a.nombre] = Math.max(0, fichasDe(a.nombre) + cambio)
-            res[a.nombre] = { gano: gano, segundo: segundo, cambio: cambio }
+            // gana: cobra lo apostado x4 (solo) o x2,5 (si le apostaron 2 o más); 2º: se le devuelve
+            // lo apostado (no gana ni pierde); si no, lo pierde
+            let cambio = gano ? Math.round(a.monto * (cuotasCarrera[a.caballo] || 4)) - a.monto : (segundo ? 0 : -a.monto)
+            let antes = fichasDe(a.nombre)
+            j[a.nombre] = Math.max(0, antes + cambio)
+            res[a.nombre] = { gano: gano, segundo: segundo, cambio: cambio, antes: antes, despues: j[a.nombre] }
         }
         jugadores = j
         resultados = res
-        let hist = [{ numero: ganadorNum, nombre: nombreDe(ganadorNum), color: colores[ganadorNum - 1], cuota: cuotasCarrera[ganadorNum] || 5 }].concat(historial)
+        let hist = [{ numero: ganadorNum, nombre: nombreDe(ganadorNum), color: colores[ganadorNum - 1], cuota: cuotasCarrera[ganadorNum] || 4 }].concat(historial)
         historial = hist.slice(0, 20)
         // quienes quedaron en 0 fichas: PERDIÓ (ya no hace falta su apuesta para largar)
         perdieron = apuestas.filter(a => j[a.nombre] <= 0).map(a => a.nombre)
@@ -1225,7 +1227,7 @@ Item {
                     font.bold: true; font.pixelSize: r.fs
                     text: modelData.nombre + (rr ? (rr.gano ? " cobró " + (modelData.monto + rr.cambio) + " (+" + rr.cambio + ")"
                                                      : (rr.segundo ? " recuperó " + modelData.monto + " (+0, salió 2º)" : " perdió " + (-rr.cambio) + " (−" + (-rr.cambio) + ")")) : "")
-                          + " · tiene " + r.fichasDe(modelData.nombre)
+                          + (rr ? " · " + rr.antes + " → " + rr.despues : "")
                     Accessible.role: Accessible.StaticText; Accessible.name: text
                 }
             }
