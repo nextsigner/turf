@@ -516,6 +516,19 @@ Item {
     property var cortes: [0, 0, 0, 0, 0]          // segundos que faltan del corte al cambiar
     property var rates: [0.42, 0.42, 0.42, 0.42, 0.42]
     readonly property real largoAceleracion: Math.min(largo, 31700)   // la recta mide 31711
+    // Aceleración a lo largo de la carrera: la velocidad crece parejo (lineal) durante largoAceleracion
+    // (en la recta, toda la carrera), de 0,55 a 1,3 (normalizado para que la carrera dure lo mismo).
+    // Sigue habiendo cambios de velocidad al azar por auto y remates: puede ganar cualquiera.
+    readonly property real acelA: 0.55
+    readonly property real acelB: 0.75
+    // ∫ ds / f(s) desde 0 hasta s (sin normalizar)
+    function integralInvAcel(x) {
+        let LA = largoAceleracion
+        if (x <= LA) return LA / acelB * Math.log((acelA + acelB * x / LA) / acelA)
+        return LA / acelB * Math.log((acelA + acelB) / acelA) + (x - LA) / (acelA + acelB)
+    }
+    readonly property real acelNorm: integralInvAcel(largo) / largo
+    function factorAcel(x) { return (acelA + acelB * Math.max(0, Math.min(1, x / largoAceleracion))) * acelNorm }
     function marchaIdeal(i, s) {
         let N = cambiosDe[i], p = Math.max(0, Math.min(1, s / largoAceleracion))
         // límites: marchas 1..N-1 en el 65 % (cada una 1,35 veces más larga), la N en el 35 % final
@@ -881,7 +894,10 @@ Item {
             let li = 0
             for (let i = 1; i < 5; i++) if (s[i] > s[li]) li = i
             let necesita = (largo - s[li]) / Math.max(0.3, tiempoCarrera - tCarrera)
-            let kObj = Math.min(1.5, Math.max(0.6, necesita / Math.max(v[li], 1)))
+            // (lo que falta se recorre con la aceleración que viene: se usa su promedio armónico)
+            let falta = Math.max(1, largo - s[li])
+            let medioInv = (integralInvAcel(largo) - integralInvAcel(s[li])) / falta / acelNorm
+            let kObj = Math.min(1.5, Math.max(0.6, necesita * medioInv / Math.max(v[li], 1)))
             kVel += (kObj - kVel) * Math.min(1, dt * 2)
         }
         let o = orden
@@ -902,7 +918,7 @@ Item {
             v[i] += (meta - v[i]) * Math.min(1, dt * (meta === 0 ? 0.8 : 1.2))
             // en las curvas va más despacio y en las rectas más rápido (circuito.js: FV)
             // y por adentro de la curva gana terreno (factorLinea)
-            s[i] += v[i] * kVel * factorVel(s[i]) * factorLinea(s[i], desvios[i]) * dt
+            s[i] += v[i] * kVel * factorVel(s[i]) * factorLinea(s[i], desvios[i]) * factorAcel(s[i]) * dt
         }
         // nadie pisa al de adelante en su franja: del primero al último, cada uno queda detrás
         let d = desvios.slice(), c = carrilObj.slice(), lv = latVel.slice(), pc = proxCambio.slice()
@@ -1049,7 +1065,7 @@ Item {
         if (!camaraMeta && orden.length === 0) {
             let li = 0
             for (let i = 1; i < 5; i++) if (s[i] > s[li]) li = i
-            if ((largo - s[li]) / Math.max(v[li] * kVel * factorVel(s[li]), 1) < segMeta * lento) camaraMeta = true
+            if ((largo - s[li]) / Math.max(v[li] * kVel * factorVel(s[li]) * factorAcel(s[li]), 1) < segMeta * lento) camaraMeta = true
         }
         // pasa despacio (más o menos en un segundo)
         camK += ((camaraMeta ? 1 : 0) - camK) * Math.min(1, dtReal * 2.6)
