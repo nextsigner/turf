@@ -2,9 +2,9 @@ import QtQuick
 import QtQuick3D
 
 // Un auto de la carrera. Mira hacia +Z, con las ruedas apoyadas en y = 0.
-// Hay 4 modelos de Meshy AI con su textura (Golf, sedán blanco, sedán plateado y Jetta;
-// ver herramientas/glb_auto.py) y 12 autos: el número elige el modelo ((numero - 1) % 4)
-// y la textura con la carrocería de su color (auto/pintura<numero>.jpg).
+// Hay 4 modelos de Meshy AI con sus texturas PBR (auto/auto1..auto4: color, normales,
+// rugosidad/metal; ver herramientas/glb_auto.py) y 12 autos: el número elige el modelo
+// ((numero - 1) % 4). Por ahora todos blancos (la textura original), para evaluar los modelos.
 // giro: ángulo de las ruedas en grados (crece con lo que avanza).
 Node {
     id: a
@@ -16,19 +16,19 @@ Node {
     property bool luzReal: false         // calidad alta: los faros son una SpotLight de verdad (luz baja);
                                          // en media y baja, los haces dibujados en el piso (luzfaro.png)
 
-    readonly property var orden: ["golf", "sedan_blanco", "sedan_plateado", "jetta"]
+    readonly property var orden: ["auto1", "auto2", "auto3", "auto4"]
     readonly property string modelo: orden[(numero - 1) % 4]
     // medidas de cada modelo (las calcula herramientas/glb_auto.py: auto/modelos.json;
     // faroX, la distancia del centro de cada faro al medio del auto, se midió en el frente)
     readonly property var medidas: ({
-        "golf":           { ruedas: [[16.25, 8.19, 30.99], [-16.07, 8.19, 31.68], [19.91, 8.19, -32.87], [-18.88, 8.19, -32.72]],
-                            puerta: 20.31, puertaY: 14, techo: 34.93, faroY: 15.54, faroX: 12.9, punta: 54.54 },
-        "sedan_blanco":   { ruedas: [[17.57, 7.91, 32.47], [-16.18, 7.91, 32.22], [13.23, 7.91, -27.76], [-19.05, 7.91, -27.94]],
-                            puerta: 21.24, puertaY: 14, techo: 33.4, faroY: 13.86, faroX: 15.2, punta: 54.52 },
-        "sedan_plateado": { ruedas: [[17.73, 8.71, 31.59], [-17.91, 8.71, 31.53], [17.72, 8.71, -33.39], [-17.73, 8.71, -33.44]],
-                            puerta: 22.22, puertaY: 14, techo: 36.61, faroY: 16.91, faroX: 15.2, punta: 54.52 },
-        "jetta":          { ruedas: [[18.64, 8.71, 30.1], [-18.96, 8.71, 30.6], [18.07, 8.71, -31.18], [-17.91, 8.71, -30.91]],
-                            puerta: 22.98, puertaY: 14, techo: 35.3, faroY: 13.85, faroX: 14.3, punta: 54.51 }
+        "auto1": { ruedas: [[17.57, 7.16, 32.47], [-16.18, 7.16, 32.22], [13.23, 7.16, -27.76], [-19.05, 7.16, -27.94]],
+                   puerta: 21.24, puertaY: 14, techo: 33.4, faroY: 13.77, faroX: 10.6, punta: 54.52 },
+        "auto2": { ruedas: [[16.25, 8.19, 30.99], [-16.07, 8.19, 31.68], [19.91, 8.19, -32.87], [-18.88, 8.19, -32.72]],
+                   puerta: 20.31, puertaY: 14, techo: 34.93, faroY: 15.13, faroX: 11.3, punta: 54.54 },
+        "auto3": { ruedas: [[18.64, 7.45, 30.1], [-18.96, 7.45, 30.6], [18.07, 7.45, -31.18], [-17.91, 7.45, -30.91]],
+                   puerta: 22.98, puertaY: 14, techo: 35.3, faroY: 13.84, faroX: 9.3, punta: 54.51 },
+        "auto4": { ruedas: [[17.73, 8.02, 31.59], [-17.91, 8.02, 31.53], [17.72, 8.02, -33.39], [-17.73, 8.02, -33.44]],
+                   puerta: 22.22, puertaY: 14, techo: 36.61, faroY: 16.27, faroX: 10.5, punta: 54.52 }
     })
     readonly property var m: medidas[modelo]
 
@@ -36,12 +36,18 @@ Node {
     // brillan (más de noche) con la textura de luces del modelo (negra en todo lo demás)
     PrincipledMaterial {
         id: pintura
-        baseColorMap: Texture { source: Qt.resolvedUrl("auto/pintura" + a.numero + ".jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
+        baseColorMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/base.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
+        // relieve fino (mapa de normales) y rugosidad como la hizo Meshy (canal verde, como en glTF;
+        // el metal no se usa: sin reflejos del entorno las partes metálicas se verían negras)
+        normalMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/normal.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
+        roughnessMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/mr.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
+        roughnessChannel: Material.G
         emissiveMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/luces.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
         emissiveFactor: Qt.vector3d(0.35 + a.faros * 1.3 + a.brillo, 0.35 + a.faros * 1.3 + a.brillo, 0.35 + a.faros * 1.2 + a.brillo)
-        roughness: 0.38
+        roughness: 1          // (multiplica al mapa)
         metalness: 0.1
         clearcoatAmount: 0.4
+        clearcoatRoughnessAmount: 0.15
         cullMode: Material.NoCulling
     }
 

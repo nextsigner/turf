@@ -1,38 +1,39 @@
-# Convierte los autos de Meshy AI (GLB con textura) en las mallas y texturas del juego de autos.
+# Convierte los autos de Meshy AI (GLB con texturas PBR) en las mallas y texturas del juego de autos.
 #
 # Por cada modelo (auto/<modelo>/):
-#   carroceria.mesh          todo el auto menos las ruedas (con UV: usa la textura del modelo)
-#   rueda0..3.mesh           las 4 ruedas, cada una centrada en su eje (giran en Auto.qml)
-#   luces.jpg                solo faros y luces traseras de la textura (lo demás negro): brillan de noche
-# Por cada auto (auto/pintura<n>.jpg): la textura del modelo con la carrocería del color del auto.
+#   carroceria.mesh     todo el auto menos las ruedas (con normales, UV, tangentes)
+#   rueda0..3.mesh      las 4 ruedas, cada una centrada en su eje (giran en Auto.qml)
+#   base.jpg            la textura de color (2048)
+#   normal.jpg          el mapa de normales (1024)
+#   mr.jpg              rugosidad (verde) y metal (azul), como en glTF (1024)
+#   luces.jpg           solo faros y luces traseras de la textura (lo demás negro): brillan de noche
 # auto/modelos.json: ruedas, faros y carteles de cada modelo (los usa Auto.qml).
 #
+# La reducción de triángulos la hace herramientas/reducir.cpp (se compila solo con g++):
+# colapsa aristas sin promediar los UV, así no quedan agujeros ni la textura se corre.
+#
 # Uso, desde la raíz del repo:  python3 herramientas/glb_auto.py carpeta_con_los_glb
-#   (golf.glb, sedan_blanco.glb, sedan_plateado.glb, jetta.glb)
+#   (auto1.glb .. auto4.glb)
 #
 # En el GLB: Y arriba, el frente mira a -X y Z es el ancho. En Qt: Y arriba y el frente mira a +Z.
 # Todos se escalan al mismo largo (109 unidades = 4,6 m), con las ruedas apoyadas en y = 0.
-import numpy as np, sys, os, json, io, struct
+import numpy as np, sys, os, json, io, struct, subprocess, tempfile
 import cv2
 from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from malla import guardar
+from malla import guardar_tan
 
+AQUI = os.path.dirname(os.path.abspath(__file__))
 LARGO = 109.0
-TEX = 1024          # lado de las texturas del juego
+TRI_CUERPO = 40000
+TRI_RUEDA = 3000
 
-# radio de rueda y cajas de faros (adelante) y luces (atrás), en coordenadas del GLB:
-# x: largo, y: alto, az: |z| (ancho, los dos lados)
-MODELOS = {
-    'golf':           dict(r=0.143, faro=((-9, -0.82), (-0.065, 0.005), (0.09, 0.34)), luz=((0.80, 9), (-0.03, 0.08), (0.20, 0.34))),
-    'sedan_blanco':   dict(r=0.138, faro=((-9, -0.80), (-0.075, 0.005), (0.16, 0.37)), luz=((0.78, 9), (0.015, 0.09), (0.14, 0.34))),
-    'sedan_plateado': dict(r=0.152, faro=((-9, -0.80), (-0.075, 0.0), (0.17, 0.36)), luz=((0.80, 9), (-0.035, 0.11), (0.24, 0.36))),
-    'jetta':          dict(r=0.152, faro=((-9, -0.82), (-0.11, 0.0), (0.14, 0.36)), luz=((0.80, 9), (-0.04, 0.10), (0.22, 0.38))),
-}
-ORDEN = ['golf', 'sedan_blanco', 'sedan_plateado', 'jetta']
-# los 12 autos: número -> color (el modelo es ORDEN[(n - 1) % 4]); None = color original
-COLORES = ['#d01818', '#1848d0', '#18a030', '#f0c800', '#ff5ab4', None,
-           '#f07010', '#7a28c0', '#40b8f0', '#8a9098', '#26292c', '#7a1028']
+# radio de las ruedas (en unidades del GLB, medido mirando el costado de cada modelo)
+MODELOS = {'auto1': dict(r=0.125), 'auto2': dict(r=0.143), 'auto3': dict(r=0.13), 'auto4': dict(r=0.14)}
+ORDEN = ['auto1', 'auto2', 'auto3', 'auto4']
+# cajas de faros (adelante) y luces traseras, en coordenadas del GLB: x largo, y alto, |z| ancho
+FARO = ((-9, -0.80), (-0.11, 0.01), (0.09, 0.38))
+LUZ = ((0.78, 9), (-0.04, 0.11), (0.14, 0.38))
 
 
 def leer(f):
@@ -46,49 +47,82 @@ def leer(f):
         return x.reshape(a['count'], n) if n > 1 else x
     p = J['meshes'][0]['primitives'][0]
     P = acc(p['attributes']['POSITION']).astype(np.float64)
-    N = acc(p['attributes']['NORMAL']).astype(np.float64)
     UV = acc(p['attributes']['TEXCOORD_0']).astype(np.float64)
     F = acc(p['indices']).astype(np.int64).reshape(-1, 3)
-    m = J['materials'][p['material']]['pbrMetallicRoughness']
-    im = J['images'][J['textures'][m['baseColorTexture']['index']]['source']]
-    bv = J['bufferViews'][im['bufferView']]; o2 = bv.get('byteOffset', 0)
-    tex = Image.open(io.BytesIO(B[o2:o2 + bv['byteLength']])).convert('RGB')
-    return P, N, UV, F, tex
+    mat = J['materials'][p['material']]
+    def imagen(tex):
+        im = J['images'][J['textures'][tex['index']]['source']]
+        bv = J['bufferViews'][im['bufferView']]; o2 = bv.get('byteOffset', 0)
+        return Image.open(io.BytesIO(B[o2:o2 + bv['byteLength']])).convert('RGB')
+    pbr = mat['pbrMetallicRoughness']
+    base = imagen(pbr['baseColorTexture'])
+    mr = imagen(pbr['metallicRoughnessTexture']) if 'metallicRoughnessTexture' in pbr else None
+    nor = imagen(mat['normalTexture']) if 'normalTexture' in mat else None
+    return P, UV, F, base, mr, nor
 
 
-def simplificar(P, N, UV, F, celda, celdaUV=1 / 64):
-    """Junta vértices cercanos (misma celda de posición y misma zona de la textura)."""
-    k = np.hstack([np.floor(P / celda), np.floor(UV / celdaUV)]).astype(np.int64)
-    _, inv = np.unique(k, axis=0, return_inverse=True); inv = inv.ravel()
-    m = inv.max() + 1; cnt = np.bincount(inv, minlength=m)[:, None]
-    pos = np.zeros((m, 3)); np.add.at(pos, inv, P); pos /= cnt
-    nor = np.zeros((m, 3)); np.add.at(nor, inv, N); nor /= np.linalg.norm(nor, axis=1, keepdims=True) + 1e-12
-    uv = np.zeros((m, 2)); np.add.at(uv, inv, UV); uv /= cnt
-    return pos, nor, uv, inv
+def reducir(P, UV, F, objetivo):
+    exe = os.path.join(tempfile.gettempdir(), 'turf_reducir')
+    src = os.path.join(AQUI, 'reducir.cpp')
+    if not os.path.exists(exe) or os.path.getmtime(exe) < os.path.getmtime(src):
+        subprocess.run(['g++', '-O2', '-o', exe, src], check=True)
+    u = np.unique(F); ix = np.full(len(P), -1); ix[u] = np.arange(len(u)); P, UV, F = P[u], UV[u], ix[F]
+    ent, sal = os.path.join(tempfile.gettempdir(), 'red_in.bin'), os.path.join(tempfile.gettempdir(), 'red_out.bin')
+    with open(ent, 'wb') as o:
+        o.write(np.array([len(P), len(F)], '<u4').tobytes()); o.write(P.astype('<f4').tobytes())
+        o.write(UV.astype('<f4').tobytes()); o.write(F.astype('<u4').tobytes())
+    subprocess.run([exe, ent, sal, str(objetivo)], check=True)
+    d = open(sal, 'rb').read(); nv, nf = struct.unpack('<II', d[:8]); o = 8
+    P2 = np.frombuffer(d, '<f4', nv * 3, o).reshape(-1, 3).astype(np.float64); o += nv * 12
+    UV2 = np.frombuffer(d, '<f4', nv * 2, o).reshape(-1, 2).astype(np.float64); o += nv * 8
+    F2 = np.frombuffer(d, '<u4', nf * 3, o).reshape(-1, 3).astype(np.int64)
+    return P2, UV2, F2
 
 
-def reducir(P, N, UV, F, objetivo):
-    """Busca la celda que deja unos 'objetivo' triángulos (y menos de 65535 vértices)."""
-    u = np.unique(F); ix = np.full(len(P), -1); ix[u] = np.arange(len(u))
-    P, N, UV, F = P[u], N[u], UV[u], ix[F]
-    lo, hi = 0.05, 6.0
-    mejor = None
-    for _ in range(18):
-        c = (lo * hi) ** 0.5
-        pos, nor, uv, inv = simplificar(P, N, UV, F, c)
-        G = inv[F]
-        G = G[(G[:, 0] != G[:, 1]) & (G[:, 1] != G[:, 2]) & (G[:, 0] != G[:, 2])]
-        if len(G) > objetivo or len(pos) >= 65000: lo = c
-        else:
-            hi = c; mejor = (pos, nor, uv, G)
-    if mejor is None:
-        pos, nor, uv, inv = simplificar(P, N, UV, F, hi); G = inv[F]
-        G = G[(G[:, 0] != G[:, 1]) & (G[:, 1] != G[:, 2]) & (G[:, 0] != G[:, 2])]
-        mejor = (pos, nor, uv, G)
-    pos, nor, uv, G = mejor
-    # sacar vértices sin usar
-    usados = np.unique(G); idx = np.full(len(pos), -1); idx[usados] = np.arange(len(usados))
-    return pos[usados], nor[usados], uv[usados], idx[G]
+def normales_y_tangentes(P, UV, F, pliegue=45):
+    """Normales suaves (sin suavizar pliegues de más de 'pliegue' grados, se duplica el vértice)
+    y tangentes para el mapa de normales. Devuelve pos, nor, uv, tan, bin, F nuevos."""
+    a, b, c = P[F[:, 0]], P[F[:, 1]], P[F[:, 2]]
+    fn = np.cross(b - a, c - a); area = np.linalg.norm(fn, axis=1); fu = fn / np.maximum(area, 1e-20)[:, None]
+    # misma posición => mismo grupo
+    _, pid = np.unique(np.round(P, 6), axis=0, return_inverse=True); pid = pid.ravel()
+    caras_de = [[] for _ in range(pid.max() + 1)]
+    for f in range(len(F)):
+        for k in range(3): caras_de[pid[F[f, k]]].append(f)
+    cosl = np.cos(np.radians(pliegue))
+    nuevos = {}; pos, nor, uv = [], [], []; G = np.zeros_like(F)
+    for f in range(len(F)):
+        for k in range(3):
+            w = F[f, k]; L = caras_de[pid[w]]
+            sel = [g for g in L if fu[g] @ fu[f] > cosl]
+            n = (fn[sel]).sum(0); n /= max(np.linalg.norm(n), 1e-20)
+            lista = nuevos.setdefault(w, [])
+            idx = -1
+            for (j, nn) in lista:
+                if nn @ n > 0.995: idx = j; break
+            if idx < 0:
+                idx = len(pos); lista.append((idx, n)); pos.append(P[w]); nor.append(n); uv.append(UV[w])
+            G[f, k] = idx
+    pos, nor, uv = np.array(pos), np.array(nor), np.array(uv)
+    # tangentes (por cara, sumadas por vértice)
+    p0, p1, p2 = pos[G[:, 0]], pos[G[:, 1]], pos[G[:, 2]]
+    t0, t1, t2 = uv[G[:, 0]], uv[G[:, 1]], uv[G[:, 2]]
+    e1, e2 = p1 - p0, p2 - p0; d1, d2 = t1 - t0, t2 - t0
+    r = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]
+    r = np.where(np.abs(r) < 1e-12, 1e-12, r)
+    T = (e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) / r[:, None]
+    Bt = (e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) / r[:, None]
+    tan = np.zeros_like(pos); bit = np.zeros_like(pos)
+    for k in range(3): np.add.at(tan, G[:, k], T); np.add.at(bit, G[:, k], Bt)
+    tan -= nor * (tan * nor).sum(1, keepdims=True)
+    tn = np.linalg.norm(tan, axis=1, keepdims=True)
+    # sin tangente útil: cualquiera perpendicular a la normal
+    falta = tn[:, 0] < 1e-12
+    alt = np.cross(nor, np.where(np.abs(nor[:, 1:2]) < 0.9, [[0, 1, 0]], [[1, 0, 0]]))
+    tan[falta] = alt[falta]; tan /= np.maximum(np.linalg.norm(tan, axis=1, keepdims=True), 1e-20)
+    signo = np.sign((np.cross(nor, tan) * bit).sum(1)); signo[signo == 0] = 1
+    bin_ = np.cross(nor, tan) * signo[:, None]
+    return pos, nor, uv, tan, bin_, G
 
 
 def rasterizar(UV, F, tam):
@@ -99,30 +133,6 @@ def rasterizar(UV, F, tam):
     return m
 
 
-def suave(x, a, b):
-    t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
-
-
-def pintar(base, ruedas, lamparas, color):
-    """Cambia el color de la carrocería (píxeles claros y sin color, parecidos a la pintura del
-    modelo) conservando las luces y sombras. Las ruedas no se tocan; en faros y luces, solo se
-    pinta lo que es igual a la pintura (el borde de chapa), no la óptica."""
-    a = np.asarray(base, np.float64) / 255
-    if color is None: return base
-    L = a @ np.array([0.299, 0.587, 0.114]); mx = a.max(2); mn = a.min(2)
-    S = (mx - mn) / (mx + 1e-6)
-    # brillo típico de la pintura del modelo (blanco, plateado o gris)
-    Lb = np.median(L[(S < 0.12) & (L > 0.35) & (ruedas < 0.5) & (lamparas < 0.5)])
-    w = suave(L, 0.62 * Lb, 0.86 * Lb) * (1 - suave(S, 0.12, 0.30)) * (1 - ruedas)
-    optica = lamparas * np.maximum(suave(np.abs(L - Lb), 0.06, 0.14), suave(S, 0.08, 0.16))
-    w *= 1 - optica
-    t = np.array([int(color[i:i + 2], 16) for i in (1, 3, 5)]) / 255
-    k = (L / Lb)[..., None]
-    nuevo = np.clip(t * np.minimum(k, 1) + (1 - t) * np.maximum(k - 1, 0) * 0.8, 0, 1)
-    out = a * (1 - w[..., None]) + nuevo * w[..., None]
-    return Image.fromarray((out * 255).astype(np.uint8))
-
-
 def caja(c, b):
     (x0, x1), (y0, y1), (z0, z1) = b
     az = np.abs(c[:, 2])
@@ -131,20 +141,18 @@ def caja(c, b):
 
 def main(carpeta):
     info = {}
-    bases = {}
     for mod in ORDEN:
-        cfg = MODELOS[mod]
-        P, N, UV, F, tex = leer(os.path.join(carpeta, mod + '.glb'))
+        r = MODELOS[mod]['r']
+        P, UV, F, base, mrt, nort = leer(os.path.join(carpeta, mod + '.glb'))
         y0 = P[:, 1].min(); s = LARGO / (P[:, 0].max() - P[:, 0].min())
         c = P[F].mean(1)
-        def aQt(X, trasl=True):
-            Q = np.empty_like(X); Q[:, 0] = X[:, 2]; Q[:, 1] = X[:, 1] - (y0 if trasl else 0); Q[:, 2] = -X[:, 0]
-            return Q * (s if trasl else 1)
-        PQ = aQt(P); NQ = aQt(N, False)
+        def aQt(X):
+            Q = np.empty_like(X); Q[:, 0] = X[:, 2]; Q[:, 1] = X[:, 1] - y0; Q[:, 2] = -X[:, 0]
+            return Q * s
         UVq = np.stack([UV[:, 0], 1 - UV[:, 1]], 1)          # Qt: v desde abajo
         # ruedas: el eje de cada una sale de donde la goma toca el piso
-        r = cfg['r']; piso = P[P[:, 1] < y0 + 0.008]
-        rueda = np.full(len(F), -1); ejes = []; ejes_glb = []
+        piso = P[P[:, 1] < y0 + 0.008]
+        rueda = np.full(len(F), -1); ejes = []
         for i, (sx, sz) in enumerate([(-1, 1), (-1, -1), (1, 1), (1, -1)]):   # 0,1 adelante; 0,2 lado +z
             q = piso[(np.sign(piso[:, 0]) == sx) & (np.sign(piso[:, 2]) == sz) & (np.abs(piso[:, 2]) > 0.15)]
             xe = np.median(q[:, 0]); zi = np.abs(q[:, 2]).min(); ye = y0 + r
@@ -152,41 +160,38 @@ def main(carpeta):
                   & (np.abs(c[:, 2]) > zi - 0.02) & (rueda < 0)
             rueda[sel] = i
             zc = np.median(np.abs(q[:, 2])) * sz
-            ejes_glb.append((xe, ye))
             ejes.append(aQt(np.array([[xe, ye, zc]]))[0])
-        faro = caja(c, cfg['faro']) & (rueda < 0)
-        luz = caja(c, cfg['luz']) & (rueda < 0)
-        # texturas
-        base = tex.resize((TEX, TEX), Image.LANCZOS)
-        # en la textura: lo que es de las ruedas (llanta y goma) y lo que es de faros y luces
-        nucleo = np.zeros(len(F), bool)
-        for i, e in enumerate(ejes_glb):
-            nucleo |= (rueda == i) & (np.hypot(c[:, 0] - e[0], c[:, 1] - e[1]) < r * 0.93)
-        ruedas_t = cv2.dilate(rasterizar(UV, F[nucleo], TEX), np.ones((3, 3), np.uint8)).astype(np.float64) / 255
-        lamparas_t = rasterizar(UV, F[faro | luz], TEX).astype(np.float64) / 255
-        lam = rasterizar(UV, F[faro | luz], TEX)
-        lam = cv2.dilate(lam, np.ones((3, 3), np.uint8)).astype(np.float64)[..., None] / 255
-        luces = Image.fromarray((np.asarray(base, np.float64) * lam).astype(np.uint8)).resize((512, 512), Image.LANCZOS)
+        faro = caja(c, FARO) & (rueda < 0)
+        luz = caja(c, LUZ) & (rueda < 0)
         os.makedirs(f'auto/{mod}', exist_ok=True)
-        luces.save(f'auto/{mod}/luces.jpg', quality=88)
-        bases[mod] = (base, ruedas_t, lamparas_t)
+        # texturas
+        base.save(f'auto/{mod}/base.jpg', quality=90)
+        if nort is not None: nort.resize((1024, 1024), Image.LANCZOS).save(f'auto/{mod}/normal.jpg', quality=92)
+        if mrt is not None: mrt.resize((1024, 1024), Image.LANCZOS).save(f'auto/{mod}/mr.jpg', quality=90)
+        T = base.size[0]
+        lam = cv2.dilate(rasterizar(UV, F[faro | luz], T), np.ones((5, 5), np.uint8)).astype(np.float64)[..., None] / 255
+        Image.fromarray((np.asarray(base, np.float64) * lam).astype(np.uint8)).resize((512, 512), Image.LANCZOS) \
+            .save(f'auto/{mod}/luces.jpg', quality=88)
         # mallas
+        PQ = aQt(P)
+        d = {}
         cuerpo = F[rueda < 0]
-        pos, nor, uv, G = reducir(PQ, NQ, UVq, cuerpo, 22000)
-        guardar(f'auto/{mod}/carroceria.mesh', pos, nor, uv, G)
+        p2, uv2, f2 = reducir(PQ, UVq, cuerpo, TRI_CUERPO)
+        pos, nor, uv, tan, bi, G = normales_y_tangentes(p2, uv2, f2)
+        guardar_tan(f'auto/{mod}/carroceria.mesh', pos, nor, uv, tan, bi, G)
         if os.environ.get('CONTROL'): np.savez(f"{os.environ['CONTROL']}/{mod}_carroceria.npz", pos=pos, uv=uv, F=G)
-        d = {'carroceria': len(G)}
+        d['carroceria'] = [len(G), len(pos)]
         ruedas = []
         for i in range(4):
             Fi = F[rueda == i]
             if len(Fi) == 0: raise SystemExit(f'{mod}: no se encontró la rueda {i}')
-            Pi = PQ - ejes[i]
-            pos, nor, uv, G = reducir(Pi, NQ, UVq, Fi, 1800)
-            guardar(f'auto/{mod}/rueda{i}.mesh', pos, nor, uv, G)
+            p2, uv2, f2 = reducir(PQ - ejes[i], UVq, Fi, TRI_RUEDA)
+            pos, nor, uv, tan, bi, G = normales_y_tangentes(p2, uv2, f2)
+            guardar_tan(f'auto/{mod}/rueda{i}.mesh', pos, nor, uv, tan, bi, G)
             if os.environ.get('CONTROL'): np.savez(f"{os.environ['CONTROL']}/{mod}_rueda{i}.npz", pos=pos + ejes[i], uv=uv, F=G)
             ruedas.append([round(float(v), 2) for v in ejes[i]])
-            d[f'rueda{i}'] = len(G)
-        # carteles: costado de las puertas y techo; faros: altura y punta
+            d[f'rueda{i}'] = [len(G), len(pos)]
+        # carteles: costado de las puertas y techo; faros: altura, separación y punta
         Vc = PQ[np.unique(cuerpo)]
         lado = Vc[(np.abs(Vc[:, 2]) < 5) & (np.abs(Vc[:, 1] - 14) < 1.5)]
         puerta = float(np.percentile(np.abs(lado[:, 0]), 98))
@@ -195,13 +200,9 @@ def main(carpeta):
         cf = PQ[np.unique(F[faro])]
         info[mod] = {'ruedas': ruedas, 'radio': round(r * s, 2), 'puerta': round(puerta + 0.15, 2), 'puertaY': 14,
                      'techo': round(techoY + 0.15, 2), 'faroY': round(float(cf[:, 1].mean()), 2),
-                     'punta': round(float(PQ[:, 2].max()), 2), 'triangulos': d}
-        print(mod, json.dumps(info[mod]))
-    # una textura por auto, con el color de su carrocería
-    for n, col in enumerate(COLORES, 1):
-        mod = ORDEN[(n - 1) % 4]
-        base, ru, la = bases[mod]
-        pintar(base, ru, la, col).save(f'auto/pintura{n}.jpg', quality=88)
+                     'faroX': round(float(np.abs(cf[:, 0]).mean()), 1),
+                     'punta': round(float(PQ[:, 2].max()), 2), 'triangulos_vertices': d}
+        print(mod, json.dumps(info[mod]), flush=True)
     json.dump(info, open('auto/modelos.json', 'w'), indent=1)
 
 

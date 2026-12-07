@@ -31,6 +31,30 @@ def guardar(ruta, pos, nor, uv, F):
     return len(b)
 
 
+def guardar_tan(ruta, pos, nor, uv, tan, bin_, F):
+    """Igual que guardar(), pero con tangente y binormal por vértice (para el mapa de normales)."""
+    pos = np.asarray(pos, float); F = np.asarray(F, np.int64)
+    assert len(pos) < 65535, (ruta, len(pos))
+    vb = np.hstack([pos, nor, uv, tan, bin_]).astype('<f4').tobytes(); ib = F.astype('<u2').tobytes()
+    mn, mx = pos.min(0), pos.max(0)
+    b = bytearray(); b += struct.pack('<IHHI', 3365961549, 5, 0, 0)
+    b += struct.pack('<14I', 0, 5, 56, 0, len(vb), 3, 0, len(ib), 0, 1, 0, 0, 7, 2)
+    for comp, off in ((3, 0), (3, 12), (2, 24), (3, 32), (3, 44)):
+        b += struct.pack('<4I', 0, 10, comp, off)
+    _pad(b)
+    for nm in (b'attr_pos\0', b'attr_norm\0', b'attr_uv0\0', b'attr_textan\0', b'attr_binormal\0'):
+        b += struct.pack('<I', len(nm)) + nm; _pad(b)
+    b += vb; _pad(b); b += ib; _pad(b)
+    nm = 's\0'.encode('utf-16-le')
+    b += struct.pack('<II6fIIII', len(F) * 3, 0, *mn, *mx, 0, 2, 0, 0); _pad(b)
+    b += nm; _pad(b)
+    struct.pack_into('<I', b, 8, len(b) - 12)
+    b += struct.pack('<QII', 0, 1, 0)
+    b += struct.pack('<IIII', 555777497, 1, len(b) - 16, 1)
+    open(ruta, 'wb').write(b)
+    return len(b)
+
+
 def simplificar(T, celda):
     """T: triángulos (n,3,3). Agrupa vértices en una grilla (celda) y devuelve pos, nor, F."""
     P = T.reshape(-1, 3)
