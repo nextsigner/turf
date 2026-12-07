@@ -16,16 +16,17 @@ Node {
 
     readonly property var orden: ["golf", "sedan_blanco", "sedan_plateado", "jetta"]
     readonly property string modelo: orden[(numero - 1) % 4]
-    // medidas de cada modelo (las calcula herramientas/glb_auto.py: auto/modelos.json)
+    // medidas de cada modelo (las calcula herramientas/glb_auto.py: auto/modelos.json;
+    // faroX, la distancia del centro de cada faro al medio del auto, se midió en el frente)
     readonly property var medidas: ({
         "golf":           { ruedas: [[16.25, 8.19, 30.99], [-16.07, 8.19, 31.68], [19.91, 8.19, -32.87], [-18.88, 8.19, -32.72]],
-                            puerta: 20.31, puertaY: 14, techo: 34.93, faroY: 15.54, punta: 54.54 },
+                            puerta: 20.31, puertaY: 14, techo: 34.93, faroY: 15.54, faroX: 12.9, punta: 54.54 },
         "sedan_blanco":   { ruedas: [[17.57, 7.91, 32.47], [-16.18, 7.91, 32.22], [13.23, 7.91, -27.76], [-19.05, 7.91, -27.94]],
-                            puerta: 21.24, puertaY: 14, techo: 33.4, faroY: 13.86, punta: 54.52 },
+                            puerta: 21.24, puertaY: 14, techo: 33.4, faroY: 13.86, faroX: 15.2, punta: 54.52 },
         "sedan_plateado": { ruedas: [[17.73, 8.71, 31.59], [-17.91, 8.71, 31.53], [17.72, 8.71, -33.39], [-17.73, 8.71, -33.44]],
-                            puerta: 22.22, puertaY: 14, techo: 36.61, faroY: 16.91, punta: 54.52 },
+                            puerta: 22.22, puertaY: 14, techo: 36.61, faroY: 16.91, faroX: 15.2, punta: 54.52 },
         "jetta":          { ruedas: [[18.64, 8.71, 30.1], [-18.96, 8.71, 30.6], [18.07, 8.71, -31.18], [-17.91, 8.71, -30.91]],
-                            puerta: 22.98, puertaY: 14, techo: 35.3, faroY: 13.85, punta: 54.51 }
+                            puerta: 22.98, puertaY: 14, techo: 35.3, faroY: 13.85, faroX: 14.3, punta: 54.51 }
     })
     readonly property var m: medidas[modelo]
 
@@ -57,21 +58,32 @@ Node {
         castsShadow: false
         visible: a.faros > 0.5
     }
-    // y el reflejo de los faros en el piso (se suma a lo que haya abajo: siempre se ve)
-    Model {
-        source: "#Rectangle"
-        visible: a.faros > 0.5
-        y: 0.8; z: a.m.punta + 118
-        eulerRotation.x: -90
-        scale: Qt.vector3d(1.3, 2.4, 1)
-        castsShadows: false
-        receivesShadows: false
-        materials: PrincipledMaterial {
-            lighting: PrincipledMaterial.NoLighting
-            blendMode: PrincipledMaterial.Screen
-            baseColor: Qt.rgba(1.0 * a.faros * 0.8, 0.95 * a.faros * 0.8, 0.78 * a.faros * 0.8, 1)
-            baseColorMap: Texture { source: Qt.resolvedUrl("pista/luzfaro.png") }
-            depthDrawMode: Material.NeverDepthDraw
+    // y los dos haces de los faros en el piso, uno delante de cada faro, un poco abiertos hacia
+    // afuera (se suman a lo que haya abajo: siempre se ven)
+    Repeater3D {
+        model: 2
+        delegate: Node {
+            required property int index
+            readonly property real lado: index === 0 ? 1 : -1
+            x: lado * a.m.faroX
+            z: a.m.punta - 4
+            eulerRotation.y: lado * 4                 // se abren un poco
+            visible: a.faros > 0.5
+            Model {
+                source: "#Rectangle"
+                y: 0.8; z: 112
+                eulerRotation.x: -90
+                scale: Qt.vector3d(0.62, 2.3, 1)
+                castsShadows: false
+                receivesShadows: false
+                materials: PrincipledMaterial {
+                    lighting: PrincipledMaterial.NoLighting
+                    blendMode: PrincipledMaterial.Screen
+                    baseColor: Qt.rgba(1.0 * a.faros * 0.75, 0.95 * a.faros * 0.75, 0.78 * a.faros * 0.75, 1)
+                    baseColorMap: Texture { source: Qt.resolvedUrl("pista/luzfaro.png") }
+                    depthDrawMode: Material.NeverDepthDraw
+                }
+            }
         }
     }
     PrincipledMaterial {
