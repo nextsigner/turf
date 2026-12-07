@@ -58,8 +58,9 @@ Node {
         castsShadow: false
         visible: a.faros > 0.5
     }
-    // y los dos haces de los faros en el piso, uno delante de cada faro, un poco abiertos hacia
-    // afuera (se suman a lo que haya abajo: siempre se ven)
+    // y los dos haces de los faros en el piso, uno delante de cada faro: salen angostos y se
+    // abren en abanico hasta juntarse adelante (pista/luzfaro.png, herramientas/luzfaro.py).
+    // Se suman a lo que haya abajo: siempre se ven.
     Repeater3D {
         model: 2
         delegate: Node {
@@ -67,19 +68,19 @@ Node {
             readonly property real lado: index === 0 ? 1 : -1
             x: lado * a.m.faroX
             z: a.m.punta - 4
-            eulerRotation.y: lado * 4                 // se abren un poco
+            eulerRotation.y: lado * 3                 // apenas hacia afuera
             visible: a.faros > 0.5
             Model {
                 source: "#Rectangle"
-                y: 0.8; z: 112
+                y: 0.8; z: 128
                 eulerRotation.x: -90
-                scale: Qt.vector3d(0.62, 2.3, 1)
+                scale: Qt.vector3d(1.2, 2.6, 1)           // 120 de ancho al final y 260 de largo
                 castsShadows: false
                 receivesShadows: false
                 materials: PrincipledMaterial {
                     lighting: PrincipledMaterial.NoLighting
                     blendMode: PrincipledMaterial.Screen
-                    baseColor: Qt.rgba(1.0 * a.faros * 0.75, 0.95 * a.faros * 0.75, 0.78 * a.faros * 0.75, 1)
+                    baseColor: Qt.rgba(1.0 * a.faros * 0.7, 0.95 * a.faros * 0.7, 0.78 * a.faros * 0.7, 1)
                     baseColorMap: Texture { source: Qt.resolvedUrl("pista/luzfaro.png") }
                     depthDrawMode: Material.NeverDepthDraw
                 }
