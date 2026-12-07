@@ -5,7 +5,7 @@
 #   pista/*.mesh              asfalto, líneas de carriles, pianos, llegada, gradas y techo
 #   pista/asfalto.jpg, piano.png, cuadros.png
 #   gradas/publico_autos.xml  el público (FileInstancing)
-#   auto/numero1..10.png      los carteles con los números de los autos
+#   auto/numero1..12.png      los carteles con los números de los autos
 # Uso (desde la raíz del repo): python3 herramientas/circuito.py
 import numpy as np, os, sys, random, json
 from scipy.interpolate import splprep, splev
@@ -241,7 +241,7 @@ for a in range(2):
         if (a + b) % 2: d.rectangle((a * 20, b * 20, a * 20 + 19, b * 20 + 19), fill='black')
 c.save('pista/cuadros.png')
 fuente = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
-for n in range(1, 11):
+for n in range(1, 13):
     im = Image.new('RGB', (128, 128), (245, 245, 240)); d = ImageDraw.Draw(im)
     d.rectangle((3, 3, 124, 124), outline=(20, 20, 20), width=6)
     d.text((64, 66), str(n), font=ImageFont.truetype(fuente, 92 if n < 10 else 70), fill=(15, 15, 15), anchor='mm')

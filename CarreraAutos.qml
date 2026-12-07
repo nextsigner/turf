@@ -3,7 +3,7 @@ import QtQuick3D
 import QtMultimedia
 import "circuito.js" as Circ
 
-// Carrera de autos: de 10 autos, en cada carrera corren 5 elegidos al azar y en
+// Carrera de autos: de 12 autos, en cada carrera corren 5 elegidos al azar y en
 // carriles mezclados. Circuito con la forma del Autódromo Óscar y Juan Gálvez, de 5 carriles
 // (circuito.js y pista/, ver herramientas/circuito.py); la carrera es a 2 vueltas.
 // Cada auto cambia de velocidad al azar durante la carrera y tiene un remate final
@@ -31,7 +31,7 @@ Item {
     readonly property real largoVuelta: Circ.largo            // unas 19700 unidades (830 m)
     readonly property real largo: vueltas * largoVuelta     // 2 vueltas
     readonly property real medioAuto: 54.5                  // del centro del auto a la trompa
-    readonly property real radioRueda: 7.6
+    readonly property real radioRueda: 8.4             // radio de las ruedas (promedio de los 4 modelos)
     // duración: lo que tardan en dar las vueltas a velBase, frenando en las curvas (Circ.TF), más
     // 1 s de la largada (unos 59 s). Un regulador ajusta la velocidad de todo el grupo (sin
     // cambiar quién va adelante) para que el puntero llegue en ese tiempo; como es el tiempo
@@ -44,17 +44,19 @@ Item {
     property real tGanador: -1                  // tCarrera cuando cruzó el ganador
     readonly property real metrosPorUnidad: 4.6 / 109           // el auto mide 109 unidades (4,6 m)
     readonly property real velBase: 810         // unidades por segundo (1350 bajado un 40 %)
-    readonly property var nombres: ["Rojo", "Azul", "Verde", "Amarillo", "Rosa",
-                                    "Blanco", "Naranja", "Violeta", "Celeste", "Gris"]
-    readonly property var colores: ["#d01818", "#1848d0", "#18a030", "#f0c800", "#ff5ab4",
-                                    "#f0f0f0", "#f07010", "#7a28c0", "#40b8f0", "#8a9098"]
+    // 12 autos de 4 modelos (Auto.qml): 1, 5, 9 Golf; 2, 6, 10 sedán blanco; 3, 7, 11 sedán
+    // plateado; 4, 8, 12 Jetta. Los colores son los de las texturas (herramientas/glb_auto.py).
+    readonly property var nombres: ["Rojo", "Azul", "Verde", "Amarillo", "Rosa", "Blanco",
+                                    "Naranja", "Violeta", "Celeste", "Gris", "Negro", "Bordó"]
+    readonly property var colores: ["#d01818", "#1848d0", "#18a030", "#f0c800", "#ff5ab4", "#f0f0f0",
+                                    "#f07010", "#7a28c0", "#40b8f0", "#8a9098", "#26292c", "#7a1028"]
     property var enCarrera: [1, 2, 3, 4, 5]     // número de auto en cada carril (0..4, el 0 es el de adentro)
     readonly property int ganadorNum: orden.length > 0 ? enCarrera[orden[0]] : 0
     readonly property int segundoNum: orden.length > 1 ? enCarrera[orden[1]] : 0
     function nombreDe(n) { return nombres[n - 1] }
     function sortear() {
-        // 5 de los 10 autos, en carriles mezclados
-        let a = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        // 5 de los 12 autos, en carriles mezclados
+        let a = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         for (let i = a.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); let t = a[i]; a[i] = a[j]; a[j] = t }
         enCarrera = a.slice(0, 5)
         cielo = Math.floor(Math.random() * 4)       // día, atardecer, noche o nublado, al azar

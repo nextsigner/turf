@@ -12,7 +12,7 @@ Al iniciar pregunta cuál jugar:
 
 - **🐎 Carrera de caballos** (la de [Nico](https://github.com/nextsigner/Nico)): de 10 caballos
   corren 5 en una pista recta de 1700 m. Dura 25 segundos.
-- **🏎 Carrera de autos**: de 10 autos corren 5 en un circuito con la forma del
+- **🏎 Carrera de autos**: de 12 autos corren 5 en un circuito con la forma del
   **Autódromo Óscar y Juan Gálvez**, a 2 vueltas. Dura alrededor de 1 minuto.
 
 En las dos gana uno al azar. El botón **☰ Menú** (abajo, con las apuestas abiertas) vuelve a
@@ -98,8 +98,15 @@ WhatsApp se ve en el menú y abajo en cada carrera.
 
 ### Autos
 
-1 Rojo, 2 Azul, 3 Verde, 4 Amarillo, 5 Rosa, 6 Blanco, 7 Naranja, 8 Violeta, 9 Celeste, 10 Gris.
-Cada uno lleva su número en las puertas y en el techo.
+12 autos de 4 modelos, 3 colores de cada uno:
+
+- Golf: 1 Rojo, 5 Rosa, 9 Celeste.
+- Sedán blanco: 2 Azul, 6 Blanco, 10 Gris.
+- Sedán plateado: 3 Verde, 7 Naranja, 11 Negro.
+- Jetta: 4 Amarillo, 8 Violeta, 12 Bordó.
+
+Cada uno lleva su número en las puertas y en el techo. Los faros y las luces traseras brillan,
+más de noche.
 
 Las dos tienen gradas con público y música de fondo (botón **♪ Música**, 4 temas originales,
 uno distinto en cada carrera); la de autos además tiene torres de luz y ruido de motores.
@@ -147,9 +154,14 @@ ganador se dicen en el momento.
   carrera (agachado, con estribos cortos). La textura es la foto de frente del jinete; de ella
   salen 10 versiones (`caballo/jinete1..10.jpg`) con la chaqueta y el casco de otro color.
   el público y los árboles (`herramientas/publico.py`), `suelo/`.
-- **Autos**: `CarreraAutos.qml`, `Auto.qml` (el sedán de Meshy AI: carrocería del color de
-  cada auto, vidrios, faros, luces y 4 ruedas que giran; `auto/*.mesh`, hechas con
-  `herramientas/stl_auto.py`) y el circuito:
+- **Autos**: `CarreraAutos.qml`, `Auto.qml` y el circuito. Los 4 modelos son de Meshy AI, en
+  GLB con su textura. `herramientas/glb_auto.py` los convierte: los lleva a la escala del juego
+  (4,6 m de largo), los achica a unos 22.000 triángulos (más 4 ruedas de 1.800) conservando la textura y separa las 4
+  ruedas, que giran (`auto/<modelo>/`). De la textura salen `auto/pintura1..12.jpg`, con la
+  carrocería pintada del color de cada auto (se cambian solo los píxeles claros y sin color, como
+  la pintura, sin tocar ruedas ni ópticas), y `auto/<modelo>/luces.jpg`, solo con faros y luces
+  traseras, para que brillen. Para recalcularlo: `python3 herramientas/glb_auto.py carpeta`, con
+  `golf.glb`, `sedan_blanco.glb`, `sedan_plateado.glb` y `jetta.glb` en esa carpeta. Circuito:
   `herramientas/circuito.py` toma el trazado del Gálvez (puntos marcados a mano sobre el plano,
   con las horquillas un poco abiertas para que entren los 5 carriles), lo alisa y genera
   `circuito.js` (la línea central y el minimapa), `pista/` (asfalto, líneas, pianos, llegada,
