@@ -210,8 +210,25 @@ Item {
                       .sort((a, b) => b.fichas - a.fichas || a.nombre.localeCompare(b.nombre))
     }
     function fichasDe(nombre) {
-        if (jugadores[nombre] === undefined) return 100
+        if (jugadores[nombre] === undefined) return fichasEntrada()
         return jugadores[nombre]
+    }
+    // con cuántas fichas entra un jugador nuevo: 100 al empezar el torneo; si entra ya empezado,
+    // con las mismas que el que va último (de los que todavía tienen fichas)
+    function fichasEntrada() {
+        let v = Object.keys(jugadores).map(n => jugadores[n]).filter(x => x > 0)
+        return v.length > 0 ? Math.min.apply(null, v) : 100
+    }
+    // botón ✕ de la tabla: sacar a un jugador que se desconectó (deja de esperarse su apuesta
+    // y sale del torneo; si vuelve a votar, entra como nuevo)
+    function sacarJugador(n) {
+        enLinea = enLinea.filter(x => x !== n)
+        apostaronAntes = apostaronAntes.filter(x => x !== n)
+        apuestas = apuestas.filter(a => a.nombre !== n)
+        let vn = Object.assign({}, votoNumero), vm = Object.assign({}, votoMonto), j = Object.assign({}, jugadores)
+        delete vn[n]; delete vm[n]; delete j[n]
+        votoNumero = vn; votoMonto = vm; jugadores = j
+        decir(n + " salió del juego", false, n)
     }
 
     // ---------- Apuestas por WhatsApp ----------
@@ -240,6 +257,7 @@ Item {
         if (estado !== "eligiendo") return
         if (encuesta === "" || (encuesta !== encuestaNumero && encuesta !== encuestaFichas)) return   // de otra carrera
         if (enLinea.indexOf(n) < 0) { let l = enLinea.slice(); l.push(n); enLinea = l }
+        if (jugadores[n] === undefined) { let j = Object.assign({}, jugadores); j[n] = fichasEntrada(); jugadores = j }
         let vn = Object.assign({}, votoNumero), vm = Object.assign({}, votoMonto)
         let op = opciones.length > 0 ? opciones[0] : ""
         if (encuesta === encuestaNumero) { if (op === "") delete vn[n]; else vn[n] = parseInt(op) }
@@ -268,7 +286,7 @@ Item {
             if (n === "") return { estado: 400, cuerpo: { ok: false, mensaje: "Falta el nombre." } }
             if (enCarrera.indexOf(c) < 0) return { estado: 400, cuerpo: { ok: false, mensaje: "Ese caballo no corre en esta carrera." } }
             let j = Object.assign({}, jugadores)
-            if (j[n] === undefined) j[n] = 100                     // empieza con 100
+            if (j[n] === undefined) j[n] = fichasEntrada()        // 100, o las del último si el torneo ya empezó
             if (j[n] <= 0) return { cuerpo: { ok: false, mensaje: "Perdiste todas tus fichas: quedaste afuera de este torneo." } }
             let m = (d.monto === "todo") ? j[n] : parseInt(d.monto)
             if (montosValidos.indexOf(m) < 0 && m !== j[n]) return { estado: 400, cuerpo: { ok: false, mensaje: "Monto inválido." } }
@@ -1002,6 +1020,7 @@ Item {
         readonly property real c2: Math.ceil(Math.max(mNumero.implicitWidth, r.fs * 2.6)) + pad * 2 + 2
         readonly property real c3: Math.ceil(Math.max(mMonto.implicitWidth, r.fs * 2.4)) + pad * 2 + 2
         readonly property real c4: Math.ceil(Math.max(mPuesto.implicitWidth, r.fs * 2.4)) + pad * 2 + 2
+        readonly property real c5: r.fs * 2.2
         readonly property real alto: r.fs * 1.7
         width: colJug.width + 4
         height: colJug.height + 4
@@ -1030,9 +1049,11 @@ Item {
                 Celda { ancho: tablaJugadores.c2; texto: "Caballo"; titulo: true }
                 Celda { ancho: tablaJugadores.c3; texto: "Monto"; titulo: true }
                 Celda { ancho: tablaJugadores.c4; texto: "Puesto"; titulo: true }
+                Celda { ancho: tablaJugadores.c5; texto: ""; titulo: true }
             }
             Repeater {
-                model: r.enLinea
+                // de mayor a menor por las fichas que le quedan
+                model: r.enLinea.slice().sort((a, b) => r.fichasDe(b) - r.fichasDe(a) || a.localeCompare(b))
                 delegate: Row {
                     required property string modelData
                     readonly property var ap: r.apuestas.find(a => a.nombre === modelData)
@@ -1063,11 +1084,19 @@ Item {
                         ancho: tablaJugadores.c4; texto: puesto > 0 ? puesto + "º" : "—"
                         color2: puesto === 1 ? "#80ff80" : "white"
                     }
+                    Celda {
+                        // ✕: sacar al jugador (por ejemplo, si se desconectó)
+                        ancho: tablaJugadores.c5; texto: "✕"; color2: "#ff6060"
+                        MouseArea { anchors.fill: parent; onClicked: r.sacarJugador(modelData) }
+                        Accessible.role: Accessible.Button
+                        Accessible.name: "Sacar a " + modelData
+                        Accessible.onPressAction: r.sacarJugador(modelData)
+                    }
                 }
             }
             Rectangle {
                 visible: r.enLinea.length === 0
-                width: tablaJugadores.c0 + tablaJugadores.c1 + tablaJugadores.c2 + tablaJugadores.c3 + tablaJugadores.c4
+                width: tablaJugadores.c0 + tablaJugadores.c1 + tablaJugadores.c2 + tablaJugadores.c3 + tablaJugadores.c4 + tablaJugadores.c5
                 height: tablaJugadores.alto
                 color: "transparent"; border.color: "#808080"; border.width: 1
                 Text {
@@ -1194,7 +1223,8 @@ Item {
                     width: res.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
                     color: rr && rr.gano ? "#80ff80" : (rr && rr.segundo ? "#80c0ff" : "#ffb080")
                     font.bold: true; font.pixelSize: r.fs
-                    text: modelData.nombre + (rr ? (rr.gano ? " ganó " + rr.cambio : (rr.segundo ? " recuperó " + modelData.monto + " (salió 2º)" : " perdió " + (-rr.cambio))) : "")
+                    text: modelData.nombre + (rr ? (rr.gano ? " cobró " + (modelData.monto + rr.cambio) + " (+" + rr.cambio + ")"
+                                                     : (rr.segundo ? " recuperó " + modelData.monto + " (+0, salió 2º)" : " perdió " + (-rr.cambio) + " (−" + (-rr.cambio) + ")")) : "")
                           + " · tiene " + r.fichasDe(modelData.nombre)
                     Accessible.role: Accessible.StaticText; Accessible.name: text
                 }
