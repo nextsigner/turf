@@ -498,7 +498,7 @@ Item {
     // que no arranquen todos los motores en el mismo punto del loop
     Timer {
         id: desfasar; interval: 120
-        onTriggered: for (let i = 0; i < 5; i++) { let m = motores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) }
+        onTriggered: { for (let i = 0; i < 5; i++) { let m = motores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
     }
     readonly property real frenadaMax: Math.max.apply(null, frenadas)
     MediaPlayer {
