@@ -30,15 +30,15 @@ la pantalla de elegir.
 
 ## Preparar WhatsApp (una sola vez)
 
-1. Conseguí **un número aparte para el bot**, con WhatsApp instalado en algún celular.
-   No es la API oficial de WhatsApp: WhatsApp podría bloquear ese número, por eso conviene
-   que no sea el tuyo.
+1. Elegí la cuenta de WhatsApp del bot: puede ser la tuya (la que creó el grupo, así es
+   administradora y puede borrar los mensajes de la carrera anterior) o un número aparte.
+   No es la API oficial de WhatsApp: WhatsApp podría bloquear esa cuenta.
 2. Abrí el juego en Runik: aparece un **QR grande**. En el celular del bot: WhatsApp ›
    Dispositivos vinculados › Vincular un dispositivo, y escaneá el QR.
    Si el número del bot está en el mismo celular que Runik, escribí el número (con código de
    país, ej. `5491122334455`), tocá **Pedir código** y escribilo en WhatsApp › Dispositivos
    vinculados › Vincular con el número de teléfono.
-3. Agregá el número del bot al grupo de los jugadores y que alguien escriba **turf** en el
+3. Si el bot es un número aparte, agregalo al grupo como administrador. Después alguien escribe **turf** en el
    grupo. El juego queda usando ese grupo (para cambiarlo, escribí `turf` en otro).
 
 La vinculación y el grupo quedan guardados: la próxima vez arranca directo. El estado de
@@ -48,8 +48,11 @@ WhatsApp se ve en el menú y abajo en cada carrera.
 
 1. En cada carrera el bot manda al grupo **2 encuestas**, y es lo único que manda:
    **¿A qué caballo (o auto) apostás?** con los 5 que corren, y **¿Cuántas fichas?**
-   (20, 40, 60, 100 o **Todo**). Al empezar la carrera siguiente borra las encuestas de la
-   anterior: en el grupo quedan solo las de la carrera en curso.
+   (20, 40, 60, 100 o **Todo**). Al empezar la carrera siguiente borra todo lo de la anterior:
+   sus encuestas y lo que escribió la gente (textos, fotos, stickers…). En el grupo queda solo
+   la carrera en curso. Para borrar lo de los demás, la cuenta del bot tiene que ser
+   administradora del grupo (por ejemplo, si el bot está vinculado a la cuenta de quien creó el
+   grupo). Esa cuenta también puede jugar: sus votos cuentan con su nombre de WhatsApp.
 2. Cada jugador vota en las dos. Su nombre en el juego es el de su WhatsApp (si dos se
    llaman igual, al segundo se le agrega un número). Se puede cambiar el voto hasta la largada.
 3. A la izquierda de la pantalla hay una **tabla fija**, con filas y columnas como una

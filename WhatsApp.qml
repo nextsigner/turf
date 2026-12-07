@@ -9,8 +9,9 @@ import unik.UnikQProcess 1.0
 // - Mientras no esté vinculado, ofrece el QR (qrUrl) o el código (pedirCodigo).
 // - El grupo del juego se elige escribiendo "turf" en ese grupo. Queda guardado.
 // - Lo único que manda al grupo son las encuestas de cada carrera (encuesta()). Al empezar
-//   una carrera nueva (nuevaRonda()) borra las de la anterior: en el grupo quedan solo las
-//   de la carrera en curso.
+//   una carrera nueva (nuevaRonda()) borra todo lo de la anterior: sus encuestas y lo que
+//   escribió la gente (textos, fotos, stickers…; para borrar lo de otros, la cuenta del bot
+//   tiene que ser administradora del grupo). En el grupo queda solo la carrera en curso.
 // - Avisa los votos del grupo (señal voto) con el nombre de cada jugador en el juego.
 
 Item {
@@ -39,7 +40,8 @@ Item {
     function carpeta() { try { return unik.getPath(4) + "/wabot" } catch (e) { return "" } }
     function archivoGrupo() { return carpeta() + "/turf_grupo.json" }
     function archivoEnviadas() { return carpeta() + "/turf_encuestas.json" }
-    // encuestas mandadas en la carrera en curso: [{chat, id}] (se guardan, por si la app se reinicia)
+    // mensajes de la carrera en curso, para borrar en la próxima: [{chat, id, de}]
+    // (encuestas del bot sin "de"; se guardan, por si la app se reinicia)
     property var enviadas: []
 
     UnikQProcess { id: proceso }
@@ -138,9 +140,12 @@ Item {
         if (e.tipo === "mensaje" && e.chat.endsWith("@g.us")
                 && e.texto.trim().toLowerCase() === palabra && e.chat !== grupo) {
             elegirGrupo(e.chat)
+            anotarParaBorrar(e)
             return
         }
-        if (e.chat !== grupo || e.tipo !== "voto") return
+        if (e.chat !== grupo) return
+        if (e.tipo === "mensaje" || e.tipo === "otro") { anotarParaBorrar(e); return }
+        if (e.tipo !== "voto") return
         voto(e.de, nombreDeJugador(e.de, e.nombre || ""), e.encuesta, e.opciones || [])
     }
     // el nombre es el de su WhatsApp; si dos se llaman igual, al segundo se le agrega un número
@@ -178,10 +183,15 @@ Item {
     }
 
     // ---------- carrera nueva: borrar las encuestas de la anterior ----------
+    function anotarParaBorrar(e) {
+        if (!e.id) return
+        let l = enviadas.slice(); l.push({ chat: e.chat, id: e.id, de: e.de }); enviadas = l
+        guardarEnviadas()
+    }
     function nuevaRonda() {
         for (const m of enviadas) {
             let c = cola.slice()
-            c.push({ ruta: "/borrar", cuerpo: { chat: m.chat, id: m.id }, cb: null, intentos: 0 })
+            c.push({ ruta: "/borrar", cuerpo: { chat: m.chat, id: m.id, de: m.de || "" }, cb: null, intentos: 0 })
             cola = c
         }
         enviadas = []
