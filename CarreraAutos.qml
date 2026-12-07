@@ -472,13 +472,17 @@ Item {
             required property int index
             source: Qt.resolvedUrl("sonidos/motor" + (index + 1) + ".wav")
             loops: MediaPlayer.Infinite
+            pitchCompensation: false          // que al acelerar suba el tono (como un motor de verdad)
+            playbackRate: r.rates[index]
+            Component.onCompleted: if (index === 0) console.warn("[turf] motores: compensación de tono", pitchCompensationAvailability, "(0 siempre, 1 se puede apagar, 2 no hay)")
             audioOutput: AudioOutput {
                 device: salida.device
                 volume: {
                     if (r.qs.length !== 5) return 0.2
                     let q = r.qs[index], d = Math.hypot(q.x - r.camX, q.z - r.camZ)
                     let v = 0.06 + 0.36 * Math.max(0, Math.min(1, 1 - d / 1700))
-                    return v * (r.escalaTiempo < 0.9 ? 0.45 : 1)
+                    // al cambiar de marcha (sin acelerar un instante) baja
+                    return v * (r.cortes[index] > 0 ? 0.55 : 1) * (0.75 + 0.25 * r.rpms[index]) * (r.escalaTiempo < 0.9 ? 0.45 : 1)
                 }
             }
         }
@@ -500,6 +504,59 @@ Item {
         id: desfasar; interval: 120
         onTriggered: { for (let i = 0; i < 5; i++) { let m = motores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
     }
+    // ---------- Marchas y vueltas de cada motor ----------
+    // Carriles 0, 2, 4 con 6 marchas; 1 y 3 con 5. La marcha sale de lo recorrido: la 1ª corta y
+    // cada una más larga, y la última ocupa el 35 % final de la aceleración (en la recta, el 35 %
+    // final de la carrera; en los circuitos se llega antes y después solo se baja en las curvas).
+    // En las curvas (la pista permite menos velocidad) baja marchas, y las sube al salir.
+    // rpms: 0,3 ralentí .. 1 al máximo; el sonido va a playbackRate = rpm / 0,72.
+    readonly property var cambiosDe: [6, 5, 6, 5, 6]
+    property var rpms: [0.3, 0.3, 0.3, 0.3, 0.3]
+    property var marchas: [1, 1, 1, 1, 1]
+    property var cortes: [0, 0, 0, 0, 0]          // segundos que faltan del corte al cambiar
+    property var rates: [0.42, 0.42, 0.42, 0.42, 0.42]
+    readonly property real largoAceleracion: Math.min(largo, 31700)   // la recta mide 31711
+    function marchaIdeal(i, s) {
+        let N = cambiosDe[i], p = Math.max(0, Math.min(1, s / largoAceleracion))
+        // límites: marchas 1..N-1 en el 65 % (cada una 1,35 veces más larga), la N en el 35 % final
+        let tot = 0; for (let k = 0; k < N - 1; k++) tot += Math.pow(1.35, k)
+        let G, acum = 0
+        if (p >= 0.65) G = N + (p - 0.65) / 0.35 * 0.999
+        else {
+            G = N - 1 + 0.999
+            for (let k = 0; k < N - 1; k++) {
+                let l = 0.65 * Math.pow(1.35, k) / tot
+                if (p < acum + l) { G = k + 1 + (p - acum) / l; break }
+                acum += l
+            }
+        }
+        // curvas: cuanto menos velocidad permite la pista, más marchas abajo
+        let caida = Math.max(0, Math.min(3.6, (1.35 - factorVel(s)) / 1.35 * 5.2))
+        return Math.max(1, Math.min(N + 0.999, G - caida))
+    }
+    function actualizarMotores(s, dt) {
+        let rp = rpms.slice(), mc = marchas.slice(), ct = cortes.slice()
+        for (let i = 0; i < 5; i++) {
+            let G = llego[i] ? Math.max(1, mc[i] - 0.5) : marchaIdeal(i, s[i])
+            let m = Math.floor(G), u = G - m
+            if (m > mc[i]) ct[i] = 0.14                      // sube: corte de un instante
+            mc[i] = m
+            ct[i] = Math.max(0, ct[i] - dt)
+            // 1ª desde el ralentí; las demás arrancan donde cae al cambiar (0,62)
+            let bajo = m === 1 ? 0.38 : 0.62
+            let obj = ct[i] > 0 ? bajo : bajo + (0.97 - bajo) * u
+            if (tCarrera < tPatinar) obj = Math.max(obj, 0.9)            // patinando: a fondo
+            if (llego[i]) obj = 0.45
+            rp[i] += (obj - rp[i]) * Math.min(1, dt * (obj < rp[i] ? 16 : 7))
+        }
+        rpms = rp; marchas = mc; cortes = ct
+    }
+    // el playbackRate cambia de a saltitos (cada 80 ms), no en cada cuadro
+    Timer {
+        interval: 80; repeat: true
+        running: r.estado === "cuenta" || r.estado === "carrera" || r.estado === "fin"
+        onTriggered: r.rates = r.rpms.map(x => Math.round(Math.max(0.4, Math.min(1.6, x / 0.72)) * 50) / 50)
+    }
     readonly property real frenadaMax: Math.max.apply(null, frenadas)
     MediaPlayer {
         id: gomas
@@ -507,7 +564,8 @@ Item {
         loops: MediaPlayer.Infinite
         audioOutput: AudioOutput {
             device: salida.device
-            volume: r.estado === "carrera" ? Math.min(1, r.frenadaMax * 1.3) * 0.7 * (r.escalaTiempo < 0.9 ? 0.5 : 1) : 0
+            // fuerte al largar; en las curvas más suave
+            volume: r.estado !== "carrera" ? 0 : Math.min(1, r.frenadaMax * 1.3) * (r.tCarrera < r.tPatinar ? 0.7 : 0.32) * (r.escalaTiempo < 0.9 ? 0.5 : 1)
         }
     }
 
@@ -787,6 +845,8 @@ Item {
         cuenta = 3
         largadaCambiar(1)
         estado = "cuenta"
+        rpms = [0.3, 0.3, 0.3, 0.3, 0.3]; marchas = [1, 1, 1, 1, 1]; cortes = [0, 0, 0, 0, 0]
+        motor.play()                                    // en ralentí en la grilla
         decir("3", true)
         luces = 1; apagarSemaforo.stop(); pitar(pitidoRojo)
         reloj.restart()
@@ -804,7 +864,7 @@ Item {
             else {
                 stop(); r.musicaBaja = true; subirMusica.restart()
                 r.luces = 4; r.pitar(pitidoVerde); apagarSemaforo.restart()     // verde: ¡largaron!
-                motor.play(); r.estado = "carrera"; r.decir("¡Largaron!", true)
+                r.estado = "carrera"; r.decir("¡Largaron!", true)
             }
         }
     }
@@ -941,6 +1001,7 @@ Item {
                 if (o.length === 1) decir("¡Ganó el número " + enCarrera[i] + ", " + nombreDe(enCarrera[i]) + "!", true)
             }
         }
+        actualizarMotores(s, dtReal)
         ss = s; vs = v; giros = g
         calcularQs()
         if (o.length !== orden.length) orden = o

@@ -1,5 +1,7 @@
 # Sonidos de la carrera de autos (síntesis propia, sin grabaciones):
-#   sonidos/motor1.wav .. motor5.wav   un motor distinto por carril, en loop, con cambios de marcha
+#   sonidos/motor1.wav .. motor5.wav   un motor distinto por carril, a vueltas fijas, en loop de 2 s.
+#                                      El juego lo acelera/frena (playbackRate, sin compensar el tono)
+#                                      según las vueltas de la marcha en que va cada auto.
 #   sonidos/gomas.wav                  chirrido de neumáticos patinando, en loop
 # Uso, desde la raíz del repo:  python3 herramientas/motores.py
 #
@@ -95,15 +97,44 @@ def gomas(segundos=2.0):
     return np.tanh(y[:n - k] * 1.3)
 
 
+def motor_fijo(rpm, cil, resonancias, desparejo, aspereza, silbido=0.0, segundos=2.0):
+    """Un motor a vueltas fijas, en loop exacto (número entero de explosiones en el loop)."""
+    n = int(segundos * SR)
+    fexp = round(rpm / 60 * cil / 2 * segundos) / segundos
+    per = SR / fexp
+    fuerza = 1 + desparejo * rng.uniform(-1, 1, cil)
+    total = 3 * n                                            # 3 vueltas del loop: se queda la del medio
+    pulsos = np.zeros(total)
+    k = 0; pos = 0.0
+    while pos < total:
+        i = int(round(pos))
+        if i < total: pulsos[i] = fuerza[k % cil] * (1 + 0.06 * rng.standard_normal())
+        k += 1; pos = k * per
+    golpe = np.exp(-np.arange(int(0.004 * SR)) / (0.0012 * SR))
+    x = np.convolve(pulsos, golpe)[:total]
+    y = sum(resonar(x, f, q, g) for f, q, g in resonancias) + filtro(x, 900, 'low') * 0.8
+    y /= np.abs(y).max()
+    y += filtro(rng.standard_normal(total), [500, 4000], 'band') * aspereza * 0.35
+    if silbido: y += silbido * np.sin(2 * np.pi * round(fexp * 9 * segundos) / segundos * np.arange(total) / SR)
+    y = filtro(np.tanh(y * 1.6), 5500, 'low')
+    c = int(0.05 * SR)
+    # lo que sigue al final del loop es (en lo periódico) igual al principio: se funde ahí
+    seg = y[n:2 * n + c]
+    y = seg[:n].copy()
+    y[:c] = seg[:c] * np.linspace(0, 1, c) + seg[n:n + c] * np.linspace(1, 0, c)
+    return y
+
+
 if __name__ == '__main__':
-    # (segundos, cilindros, rpm desde, rpm hasta, marchas, resonancias del escape, desparejo, aspereza, turbo)
+    # vueltas de grabación (el juego usa 0,72 de las vueltas máximas = playbackRate 1), cilindros,
+    # resonancias del escape, desparejo entre cilindros, aspereza, turbo
     motores = [
-        (5.3, 4, 4200, 7600, 3, [(180, 4, 1.0), (520, 6, 0.6), (1400, 8, 0.3)], 0.08, 0.30, 0.0),   # 4 cilindros, agudo
-        (6.1, 8, 3200, 6400, 3, [(95, 3, 1.2), (260, 5, 0.7), (700, 6, 0.3)], 0.35, 0.20, 0.0),     # V8 grave, burbujeante
-        (6.8, 6, 3800, 7200, 4, [(140, 4, 1.0), (430, 6, 0.6), (1100, 7, 0.3)], 0.10, 0.25, 0.12),  # 6 cilindros turbo
-        (5.7, 4, 4500, 8200, 3, [(210, 5, 0.9), (650, 7, 0.7), (1800, 9, 0.35)], 0.15, 0.40, 0.0),  # 4 cilindros chillón
-        (7.4, 5, 3600, 6900, 4, [(120, 4, 1.1), (360, 5, 0.6), (950, 7, 0.3)], 0.20, 0.25, 0.06),   # 5 cilindros
+        (5600, 4, [(180, 4, 1.0), (520, 6, 0.6), (1400, 8, 0.3)], 0.08, 0.30, 0.0),    # 4 cilindros, agudo
+        (4600, 8, [(95, 3, 1.2), (260, 5, 0.7), (700, 6, 0.3)], 0.35, 0.20, 0.0),      # V8 grave, burbujeante
+        (5200, 6, [(140, 4, 1.0), (430, 6, 0.6), (1100, 7, 0.3)], 0.10, 0.25, 0.10),   # 6 cilindros turbo
+        (6000, 4, [(210, 5, 0.9), (650, 7, 0.7), (1800, 9, 0.35)], 0.15, 0.40, 0.0),   # 4 cilindros chillón
+        (5000, 5, [(120, 4, 1.1), (360, 5, 0.6), (950, 7, 0.3)], 0.20, 0.25, 0.05),    # 5 cilindros
     ]
     for i, m in enumerate(motores, 1):
-        guardar(f'sonidos/motor{i}.wav', motor(*m)); print('motor', i)
+        guardar(f'sonidos/motor{i}.wav', motor_fijo(*m)); print('motor', i)
     guardar('sonidos/gomas.wav', gomas()); print('gomas')
