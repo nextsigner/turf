@@ -3,12 +3,13 @@ import unik.UnikQProcess 1.0
 
 // Conexión con WhatsApp a través de wabot, el puente que trae Runik (ver WHATSAPP.md en el
 // repo de Runik). wabot corre en el mismo celular y se usa por HTTP en 127.0.0.1:8081.
+// Vive en main.qml: sigue igual al cambiar de juego (caballos o autos).
 //
 // - Arranca wabot si no está corriendo.
 // - Mientras no esté vinculado, ofrece el QR (qrUrl) o el código (pedirCodigo).
 // - El grupo del juego se elige escribiendo "turf" en ese grupo. Queda guardado.
-// - Avisa los votos y mensajes del grupo (señales voto y mensaje).
-// - enviar() y encuesta() mandan en orden, de a uno, y reintentan si se cortó.
+// - Lo único que manda al grupo son las encuestas de cada carrera (encuesta()).
+// - Avisa los votos del grupo (señal voto) con el nombre de cada jugador en el juego.
 
 Item {
     id: wa
@@ -26,11 +27,11 @@ Item {
     property string palabra: "turf"             // escribir esto en el grupo para jugar ahí
     readonly property bool listo: estado === "conectado" && grupo !== ""
     property real ultimo: -1                    // último evento visto (-1: todavía no preguntó)
-    property int intentosArranque: 0
     property double ultimoArranque: 0
+    property var quien: ({})                    // id de WhatsApp -> nombre en el juego
 
+    // de: id de WhatsApp; nombre: el de su WhatsApp (único en el juego)
     signal voto(string de, string nombre, string encuesta, var opciones)
-    signal mensaje(string de, string nombre, string texto)
     signal grupoElegido()
 
     function carpeta() { try { return unik.getPath(4) + "/wabot" } catch (e) { return "" } }
@@ -66,7 +67,6 @@ Item {
     function arrancar() {
         if (Date.now() - ultimoArranque < 10000) return
         ultimoArranque = Date.now()
-        intentosArranque++
         let exe = unik.getPath(1) + "/libwabot.so"
         let datos = carpeta()
         try { unik.mkdir(datos) } catch (e) {}
@@ -97,6 +97,18 @@ Item {
     Timer { interval: 1000; repeat: true; running: true; onTriggered: wa.consultarEstado() }
     Timer { interval: 4000; repeat: true; running: wa.hayQr; onTriggered: wa.qrVersion++ }
 
+    // texto corto del estado, para mostrar en pantalla
+    function texto() {
+        if (estado === "sin_wabot") return error
+        if (estado === "iniciando") return "WhatsApp: iniciando…"
+        if (estado === "sin_vincular") return "WhatsApp: falta vincular el número del bot"
+        if (estado === "conectando") return "WhatsApp: conectando…"
+        if (estado === "desconectado") return "WhatsApp: sin conexión, reintentando…"
+        if (estado === "error") return "WhatsApp: error: " + error
+        if (grupo === "") return "Escribí  " + palabra + "  en el grupo de WhatsApp donde quieren jugar"
+        return "WhatsApp: grupo " + (nombreGrupo !== "" ? "«" + nombreGrupo + "»" : "elegido")
+    }
+
     // ---------- eventos del grupo ----------
     property bool preguntando: false
     Timer {
@@ -122,11 +134,19 @@ Item {
             elegirGrupo(e.chat)
             return
         }
-        if (e.chat !== grupo) return
-        let nombre = (e.nombre || "").trim()
-        if (nombre === "") nombre = "Jugador " + e.de.split("@")[0].slice(-4)
-        if (e.tipo === "voto") voto(e.de, nombre, e.encuesta, e.opciones || [])
-        else if (e.tipo === "mensaje") mensaje(e.de, nombre, e.texto)
+        if (e.chat !== grupo || e.tipo !== "voto") return
+        voto(e.de, nombreDeJugador(e.de, e.nombre || ""), e.encuesta, e.opciones || [])
+    }
+    // el nombre es el de su WhatsApp; si dos se llaman igual, al segundo se le agrega un número
+    function nombreDeJugador(de, nombre) {
+        if (quien[de] !== undefined) return quien[de]
+        nombre = nombre.trim()
+        if (nombre === "") nombre = "Jugador " + de.split("@")[0].slice(-4)
+        let n = nombre.substring(0, 20), base = n, k = 2
+        let usados = Object.keys(quien).map(x => quien[x])
+        while (usados.indexOf(n) >= 0) n = base.substring(0, 17) + " " + (k++)
+        let q = Object.assign({}, quien); q[de] = n; quien = q
+        return n
     }
     function elegirGrupo(id) {
         grupo = id
@@ -151,27 +171,27 @@ Item {
         })
     }
 
-    // ---------- mandar al grupo (en orden) ----------
+    // ---------- encuestas (en orden, de a una; reintenta si se cortó) ----------
     property var cola: []
     property bool mandando: false
-    function enviar(texto) { encolar("/enviar", { chat: grupo, texto: texto }, null) }
-    function encuesta(pregunta, opciones, cb) { encolar("/encuesta", { chat: grupo, pregunta: pregunta, opciones: opciones, maximo: 1 }, cb) }
-    function encolar(ruta, cuerpo, cb) {
-        if (cuerpo.chat === "") return
-        let c = cola.slice(); c.push({ ruta: ruta, cuerpo: cuerpo, cb: cb, intentos: 0 }); cola = c
+    function encuesta(pregunta, opciones, cb) {
+        if (grupo === "") return
+        let c = cola.slice()
+        c.push({ cuerpo: { chat: grupo, pregunta: pregunta, opciones: opciones, maximo: 1 }, cb: cb, intentos: 0 })
+        cola = c
         siguiente()
     }
     function siguiente() {
         if (mandando || cola.length === 0 || estado !== "conectado") return
         mandando = true
         let it = cola[0]
-        pedir("POST", it.ruta, it.cuerpo, function(st, d) {
+        pedir("POST", "/encuesta", it.cuerpo, function(st, d) {
             mandando = false
             if (st === 200 && d && d.ok) {
                 cola = cola.slice(1)
                 if (it.cb) it.cb(d.id)
             } else if (++it.intentos >= 5 || (st >= 400 && st < 500)) {
-                console.log("wabot: no se pudo mandar", it.ruta, st, d ? d.error : "")
+                console.log("wabot: no se pudo mandar la encuesta", st, d ? d.error : "")
                 cola = cola.slice(1)
             }
             reintento.restart()

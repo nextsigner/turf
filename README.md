@@ -1,14 +1,22 @@
-# Turf · Carrera de caballos para Runik
+# Turf · Carreras de caballos y de autos para Runik
 
-Juego de carreras de caballos en 3D hecho en QML (Qt 6) **para jugarlo con
-[Runik](https://github.com/nextsigner/runik)**, la app de Android que ejecuta apps QML
-directamente desde un repositorio de GitHub. No es una app independiente: se abre desde
-Runik, que pone el motor 3D, el sonido, la voz y la conexión con WhatsApp.
+Juego QML (Qt 6) **para jugarlo con [Runik](https://github.com/nextsigner/runik)**, la app de
+Android que ejecuta apps QML directamente desde un repositorio de GitHub. No es una app
+independiente: se abre desde Runik, que pone el motor 3D, el sonido, la voz y la conexión con
+WhatsApp.
 
-De 10 caballos corren 5 en una pista recta de 1700 m. La carrera dura 25 segundos y gana
-uno al azar. La carrera se mira en la pantalla grande (por ejemplo un Smart TV con Roku,
-con el celular en Smart Connect) y cada jugador apuesta **desde un grupo de WhatsApp**,
-votando en encuestas desde su propio celular.
+La carrera se mira en la pantalla grande (por ejemplo un Smart TV con Roku, con el celular en
+Smart Connect) y cada jugador **apuesta desde un grupo de WhatsApp**, votando en 2 encuestas
+desde su propio celular. Junta dos carreras con las mismas reglas de apuestas y torneo.
+Al iniciar pregunta cuál jugar:
+
+- **🐎 Carrera de caballos** (la de [Nico](https://github.com/nextsigner/Nico)): de 10 caballos
+  corren 5 en una pista recta de 1700 m. Dura 25 segundos.
+- **🏎 Carrera de autos**: de 10 autos corren 5 en un circuito con la forma del
+  **Autódromo Óscar y Juan Gálvez**, a 2 vueltas. Dura alrededor de 1 minuto.
+
+En las dos gana uno al azar. El botón **☰ Menú** (abajo, con las apuestas abiertas) vuelve a
+la pantalla de elegir.
 
 ## Cómo abrirlo en Runik
 
@@ -16,56 +24,56 @@ votando en encuestas desde su propio celular.
    > El APK de Runik todavía no está publicado en
    > [Releases](https://github.com/nextsigner/runik/releases). Cuando esté, se descarga de ahí.
    > Mientras tanto hay que compilarlo desde el código del repo
-   > [nextsigner/runik](https://github.com/nextsigner/runik).
+   > [nextsigner/runik](https://github.com/nextsigner/runik). Tiene que ser una versión con
+   > **wabot**, el puente de WhatsApp (ver WHATSAPP.md en el repo de Runik).
 2. En Runik abrí la dirección del repo: `https://github.com/nextsigner/turf`
-3. Runik descarga el juego y lo ejecuta (arranca en `main.qml`).
-
-### Qué necesita de Runik
-
-- **Qt Quick 3D** y **Qt Multimedia** (pista, caballos, música y sonidos).
-- **wabot**, el puente de WhatsApp que viene dentro del APK de Runik (ver WHATSAPP.md en el
-  repo de Runik). Con un APK anterior, el juego avisa que hay que actualizar Runik.
-- **Qt Text to Speech** (opcional): si está, la cuenta, la largada, el relato, el ganador,
-  quién perdió y quién ganó el torneo se dicen en voz alta.
 
 ## Preparar WhatsApp (una sola vez)
 
 1. Conseguí **un número aparte para el bot**, con WhatsApp instalado en algún celular.
    No es la API oficial de WhatsApp: WhatsApp podría bloquear ese número, por eso conviene
    que no sea el tuyo.
-2. Abrí el juego en Runik. En el medio de la pantalla aparece un **QR**. En el celular del
-   bot: WhatsApp › Dispositivos vinculados › Vincular un dispositivo, y escaneá el QR.
-   Si el número del bot está en el mismo celular que Runik, escribí el número en el cuadro
-   (con código de país, ej. `5491122334455`), tocá **Pedir código** y escribí el código en
-   WhatsApp › Dispositivos vinculados › Vincular con el número de teléfono.
-3. Agregá el número del bot al grupo de WhatsApp de los jugadores y escribí **turf** en
-   ese grupo. El juego queda usando ese grupo (para cambiarlo, escribí `turf` en otro).
+2. Abrí el juego en Runik: aparece un **QR grande**. En el celular del bot: WhatsApp ›
+   Dispositivos vinculados › Vincular un dispositivo, y escaneá el QR.
+   Si el número del bot está en el mismo celular que Runik, escribí el número (con código de
+   país, ej. `5491122334455`), tocá **Pedir código** y escribilo en WhatsApp › Dispositivos
+   vinculados › Vincular con el número de teléfono.
+3. Agregá el número del bot al grupo de los jugadores y que alguien escriba **turf** en el
+   grupo. El juego queda usando ese grupo (para cambiarlo, escribí `turf` en otro).
 
-La vinculación y el grupo quedan guardados: la próxima vez arranca directo.
-El bot y la pantalla no necesitan estar en la misma red que los jugadores.
+La vinculación y el grupo quedan guardados: la próxima vez arranca directo. El estado de
+WhatsApp se ve en el menú y abajo en cada carrera.
 
 ## Cómo se juega
 
-1. En cada carrera el bot manda al grupo qué caballos corren y **2 encuestas**:
-   **¿A qué caballo apostás?** (los 5 que corren) y **¿Cuántas fichas?** (20, 40, 60, 100 o **Todo**).
-2. Cada jugador vota en las dos. Su nombre en el juego es el de su WhatsApp.
-   Se puede cambiar el voto hasta la largada. Si no le alcanzan las fichas, el bot le avisa.
-3. Cuando apostaron todos los que están jugando hay una pausa de 5 segundos para corregir
-   (si alguien cambia su voto, vuelve a 5); después la carrera larga sola (cuenta 3, 2, 1 y disparo).
-   Están jugando los que votaron en esta carrera y los que apostaron en la anterior.
+1. En cada carrera el bot manda al grupo **2 encuestas**, y es lo único que manda:
+   **¿A qué caballo (o auto) apostás?** con los 5 que corren, y **¿Cuántas fichas?**
+   (20, 40, 60, 100 o **Todo**).
+2. Cada jugador vota en las dos. Su nombre en el juego es el de su WhatsApp (si dos se
+   llaman igual, al segundo se le agrega un número). Se puede cambiar el voto hasta la largada.
+3. A la izquierda de la pantalla hay una **tabla fija** con los jugadores de esta carrera y
+   las fichas que le quedan a cada uno, a qué apostó (con el color) y, durante la carrera, en
+   qué puesto va. Dice **falta votar** si le falta alguna de las dos encuestas. Están en la
+   carrera los que votaron en ella y los que apostaron en la anterior. Si a alguien no le
+   alcanzan las fichas, se avisa arriba en la pantalla.
+4. Cuando apostaron todos hay una pausa de 5 segundos para corregir
+   (si alguien cambia su voto, vuelve a 5); después la carrera larga sola (cuenta 3, 2, 1 y disparo; en autos, con un semáforo en el
+   medio de la pantalla: una roja y dos amarillas con un pitido cada una, y todas verdes para largar).
    **▶ Largar** (en el celular) larga igual aunque falte alguien: el que no votó no juega esa carrera.
-4. Durante la carrera un cuadro abajo muestra las apuestas y en qué puesto va cada uno.
-   Los últimos 2 segundos van en cámara lenta (0,4x) y la cámara se pone horizontal sobre
+5. En la de autos, arriba se ve en qué vuelta va el puntero (se anuncia cada vuelta y la
+   **última vuelta**) y a la derecha hay un mapa del circuito con los 5 autos.
+   Al final hay cámara lenta (0,4x): los últimos 2 segundos en caballos y el último en autos, y la cámara se pone horizontal sobre
    la línea de llegada.
-5. Al terminar aparece en la pantalla el orden de llegada y cuánto ganó o perdió cada uno,
-   y el bot lo manda al grupo. **Otra carrera (10)** arranca sola a los 10 segundos.
-
-Escribí **fichas** en el grupo para ver cómo va el torneo.
+6. Al terminar aparece el orden de llegada y cuánto ganó o perdió cada uno.
+   La cámara enfoca al ganador y el cuadro de resultados queda a la derecha.
+   **Otra carrera (10)** arranca sola a los 10 segundos si nadie la toca.
 
 ### Torneo
 
-- Cada jugador empieza con 100 fichas. Si su caballo gana, cobra 5 veces lo apostado;
-  si sale 2º, se le devuelve lo apostado.
+- Cada jugador empieza con 100 fichas. Si su caballo o auto gana, cobra lo apostado por la
+  **cuota**: al que tiene menos apuestas, más paga (de 1,5 a 10; sin apuestas, todos pagan 5).
+  Las cuotas cambian mientras se apuesta y quedan fijas al largar. Si sale 2º, se le devuelve
+  lo apostado.
 - Con 0 fichas aparece **"FULANO" PERDIÓ** y queda afuera: ya no hace falta su apuesta para largar.
 - Si queda un solo jugador con fichas, ese gana sin llegar a 500.
 - El primero que llega a 500 fichas: **"FULANO" GANÓ** y se muestra la tabla de posiciones
@@ -75,32 +83,77 @@ Escribí **fichas** en el grupo para ver cómo va el torneo.
 
 1 Alazán, 2 Zaino, 3 Tordillo, 4 Moro, 5 Bayo, 6 Tobiano, 7 Rosillo, 8 Palomino, 9 Lobuno, 10 Overo.
 
-Hay gradas con público, árboles de fondo y música (botón **♪ Música**, 4 temas originales,
-uno distinto en cada carrera). El sonido sale por el Bluetooth o los auriculares si están
-conectados. Hay **relato en vivo** con los nombres: quién toma la punta, quién se asoma, quién
-pasa al frente, cómo vienen y los últimos 300 metros. Los avisos de voz se ponen en fila:
-cada uno espera a que termine el anterior.
+### Autos
 
-Texto grande, en negrita, blanco sobre fondo negro. Los botones funcionan con TalkBack.
+1 Rojo, 2 Azul, 3 Verde, 4 Amarillo, 5 Rosa, 6 Blanco, 7 Naranja, 8 Violeta, 9 Celeste, 10 Gris.
+Cada uno lleva su número en las puertas y en el techo.
+
+Las dos tienen gradas con público y música de fondo (botón **♪ Música**, 4 temas originales,
+uno distinto en cada carrera); la de autos además tiene torres de luz y ruido de motores.
+El sonido sale por el Bluetooth o los auriculares si están conectados.
+
+Si Runik tiene Qt Text to Speech, la cuenta, la largada, las vueltas, el ganador, quién perdió
+y quién ganó el torneo se dicen en voz alta. Texto grande, en negrita, blanco sobre fondo negro.
+Los botones funcionan con TalkBack.
+
+### En las dos carreras
+
+- **Cielo**: en autos, al azar en cada carrera (día, atardecer, noche o nublado); en caballos, siempre de día (`Cielo.qml`,
+  `herramientas/cielo.py`), con la luz y las **sombras** que corresponden.
+- **Cámaras especiales**: en autos, una vez por carrera (al terminar la primera vuelta), 5 s a
+  bordo del que va último (se ven todos adelante); en caballos, a los 10 s, 3 s desde arriba.
+- Los autos tienen **faros** que iluminan la pista y a los de adelante (más fuertes de noche).
+- **Historial** de los últimos ganadores (de esta sesión), arriba en la pantalla.
+- Caballos: **gateras** que se abren con un golpe metálico y campana, y **terrones** de tierra
+  además del polvo. Autos: **grilla** de largada pintada, **humo** de las gomas en las frenadas
+  fuertes y **chispas** al pisar los pianos en las curvas (`HumoAutos.qml`).
+
+Hay **relato en vivo** con los nombres: quién toma la punta, quién se asoma, quién pasa al
+frente y cómo vienen (en caballos también avisa los últimos 300 metros).
+
+Los avisos de voz se ponen en fila: cada uno espera a que termine el anterior. Si un jugador
+cambia su apuesta antes de que se lea, se lee solo la última. La cuenta, la largada y el
+ganador se dicen en el momento.
 
 ## Cómo está hecho
 
-- `main.qml`: lanzador mínimo que carga `CarreraCaballos.qml`; si algo falla, muestra el
-  error para copiarlo (también hay un botón **log** para ver el registro de QML).
-- `CarreraCaballos.qml`: la pista, la carrera, las apuestas, el torneo, la voz y los
-  mensajes y encuestas del grupo.
+- `main.qml`: el menú (¿caballos o autos?), la carga del juego elegido y la vinculación de
+  WhatsApp (el QR); si algo falla, muestra el error para copiarlo.
 - `WhatsApp.qml`: arranca wabot (el puente de WhatsApp de Runik, en `127.0.0.1:8081`),
-  muestra el QR, elige el grupo, recibe los votos y manda los mensajes en orden.
-- `Caballo.qml`: el caballo en 6 partes que galopan. Las mallas y los 10 pelajes están en
-  `caballo/` (hechos con `herramientas/stl_a_mesh.py` y `herramientas/pelajes.py` a partir de
-  un modelo STL).
-- `suelo/`: texturas de pasto y tierra.
-- `gente/`, `fondo/` y `gradas/`: el público de las gradas y los árboles del fondo
-  (`herramientas/publico.py`, que usa `herramientas/personas.py` y `herramientas/malla.py`).
-- `musica/*.ogg`: 4 temas originales (`herramientas/musica_galope.py`, `herramientas/canciones.py`)
-  y `sonidos/disparo.wav` (`herramientas/disparo.py`), todo sin derechos de terceros.
-
-Los scripts de `herramientas/` se corren desde la raíz del repo con `python3`.
-
-Este juego viene del repo [nico2](https://github.com/nextsigner/nico2), que además tiene una
-carrera de autos.
+  elige el grupo, manda las encuestas y recibe los votos. Vive en `main.qml`, así sigue igual
+  al cambiar de juego.
+- **Caballos**: `CarreraCaballos.qml`, `Caballo.qml`, `caballo/` (mallas y 10 pelajes, con
+  `herramientas/stl_a_mesh.py` y `herramientas/pelajes.py`). `herramientas/caballo_rig.py` parte
+  cada pata en dos (rodilla y corvejón), separa la cola y hace el jinete. El galope es de 4 tiempos
+  con un momento en el aire; al ir despacio (largada y después de la llegada) trotan. Las patas
+  avanzan según lo que recorre cada caballo, así los cascos no patinan. El cuerpo se hamaca, el
+  cuello hace de contrapeso, la cola ondea y los cascos levantan polvo (`PolvoCaballos.qml`,
+  partículas de Qt: si Runik no trae ese módulo, la carrera anda igual sin polvo). El jinete es
+  un modelo de Meshy AI parado en pose de T que `herramientas/jinete.py` dobla en posición de
+  carrera (agachado, con estribos cortos). La textura es la foto de frente del jinete; de ella
+  salen 10 versiones (`caballo/jinete1..10.jpg`) con la chaqueta y el casco de otro color.
+  el público y los árboles (`herramientas/publico.py`), `suelo/`.
+- **Autos**: `CarreraAutos.qml`, `Auto.qml` (el sedán de Meshy AI: carrocería del color de
+  cada auto, vidrios, faros, luces y 4 ruedas que giran; `auto/*.mesh`, hechas con
+  `herramientas/stl_auto.py`) y el circuito:
+  `herramientas/circuito.py` toma el trazado del Gálvez (puntos marcados a mano sobre el plano,
+  con las horquillas un poco abiertas para que entren los 5 carriles), lo alisa y genera
+  `circuito.js` (la línea central y el minimapa), `pista/` (asfalto, líneas, pianos, llegada,
+  gradas y techo), el público y los árboles. Una vuelta mide unos 830 m a escala del auto.
+  El avance de cada auto se mide sobre la línea central, así que ningún carril tiene ventaja.
+  Los autos cambian de carril para pasar: si el de adelante los frena buscan un costado, y a
+  veces cambian por gusto. Solo cambian si el carril de al lado está libre (nadie al lado ni
+  yendo para ahí); si no pueden pasar, van detrás. Nunca se pisan. Antes de cada curva buscan
+  la cuerda: por adentro de la curva se gana terreno y por afuera se pierde (`KC` en
+  `circuito.js`), así que ahí se dan los adelantamientos. En una vuelta entera ningún carril
+  gana ni pierde, y en las carreras simuladas cada carril de largada ganó cerca del 20 %.
+  Los autos frenan en las curvas y aceleran en las rectas (`FV` en `circuito.js`, calculado
+  según lo cerrada que es cada curva, con la vuelta durando lo mismo). La cámara sigue un
+  camino alisado del circuito (`CX`, `CZ`), así no da tirones en las curvas cerradas.
+- `herramientas/personas.py`: las personas de las gradas (sentadas, con ropa, piel y pelo de
+  colores distintos; algunas con los brazos arriba) y los árboles del fondo (redondos y pinos),
+  en `gente/`, `fondo/` y las tablas `gradas/*_*.xml` y `fondo/*_*.xml`.
+- `herramientas/malla.py`: escribe las mallas `.mesh` (mismo formato que las de los caballos).
+- `musica/*.ogg`: 4 temas originales (`herramientas/musica_galope.py`, `herramientas/canciones.py`),
+  `sonidos/disparo.wav` (`herramientas/disparo.py`) y `sonidos/motor.wav` (`herramientas/motor.py`),
+  todo sin derechos de terceros.

@@ -1,8 +1,10 @@
 import QtQuick
 
 // Lanzador mínimo (solo QtQuick, para que nunca falle).
-// Carga la carrera de caballos (CarreraCaballos.qml).
+// Al iniciar pregunta qué carrera jugar: caballos (CarreraCaballos.qml) o autos (CarreraAutos.qml).
 // Si la carga falla, Runik no se cierra: el error de QML se muestra acá y se puede copiar.
+// Las apuestas son por WhatsApp (WhatsApp.qml): vive acá, así el bot, el grupo y los nombres
+// siguen igual al cambiar de juego. Mientras falte vincular el bot, se muestra el QR.
 
 Window {
     id: w
@@ -10,8 +12,9 @@ Window {
     width: Qt.platform.os === 'android' ? Screen.width : 1280
     height: Qt.platform.os === 'android' ? Screen.height : 720
     color: "black"
-    title: "Turf · Carrera de caballos"
+    title: juego === "autos" ? "Carrera de autos" : (juego === "caballos" ? "Carrera de caballos" : "Carreras")
 
+    property string juego: ""            // "", "caballos" o "autos"
     property string errorCarga: ""
     property bool verLog: false
     property real fs: Math.max(12, Math.min(width, height) * 0.03)
@@ -30,9 +33,9 @@ Window {
         } catch (e) { return "(no hay registro de mensajes disponible)" }
     }
 
-    function archivo() { return "CarreraCaballos.qml" }
+    function archivo() { return juego === "autos" ? "CarreraAutos.qml" : "CarreraCaballos.qml" }
 
-    Component.onCompleted: cargar()
+    function elegir(j) { juego = j; cargar() }
 
     function cargar() {
         errorCarga = ""
@@ -52,17 +55,140 @@ Window {
             errorCarga = archivo() + " no quedó lista (estado " + c.status + ")"
             return
         }
-        let o = c.createObject(contenedor, { fs: Qt.binding(function() { return w.fs }) })
+        let o = c.createObject(contenedor, { fs: Qt.binding(function() { return w.fs }), wa: wa })
         if (!o) {
             errorCarga = "Error al crear " + archivo() + ":\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes()
             return
         }
+        o.volverMenu.connect(w.menu)
         app = o
+    }
+    // vuelve a la pantalla de elegir juego
+    function menu() {
+        if (app) { app.destroy(); app = null }
+        errorCarga = ""
+        verLog = false
+        juego = ""
     }
 
     Item {
         id: contenedor
         anchors.fill: parent
+    }
+
+    WhatsApp { id: wa }
+
+    // ---------- Menú: ¿qué carrera? ----------
+    Rectangle {
+        visible: w.juego === "" && w.errorCarga === ""
+        anchors.fill: parent
+        color: "black"
+        Column {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - w.fs * 2, w.fs * 26)
+            spacing: w.fs * 1.2
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: "¿Qué carrera jugamos?"
+                color: "white"; font.bold: true; font.pixelSize: w.fs * 1.8
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: wa.texto()
+                color: wa.listo ? "#80ff80" : "#ffd040"; font.bold: true; font.pixelSize: w.fs
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+            }
+            Opcion { texto: "🐎  Carrera de caballos"; detalle: "Pista recta de 1700 m"; onClick: w.elegir("caballos") }
+            Opcion { texto: "🏎  Carrera de autos"; detalle: "Circuito tipo Gálvez, 2 vueltas"; onClick: w.elegir("autos") }
+            Opcion { texto: "Salir"; onClick: Qt.quit() }
+        }
+    }
+
+
+    // ---------- Vincular WhatsApp: QR grande en el medio (o código con el número) ----------
+    Rectangle {
+        visible: wa.estado === "sin_vincular" && w.errorCarga === "" && !w.verLog
+        z: 900
+        anchors.fill: parent
+        color: "#e8000000"
+        MouseArea { anchors.fill: parent }          // que no se toque lo de atrás
+        Flickable {
+            anchors.fill: parent; anchors.margins: w.fs
+            anchors.topMargin: contenedor.SafeArea.margins.top + w.fs
+            contentWidth: width; contentHeight: filaQr.implicitHeight; clip: true
+            Flow {
+                id: filaQr
+                width: parent.width
+                spacing: w.fs
+                Rectangle {
+                    // el QR va sobre blanco para que la cámara lo lea bien
+                    width: Math.min(w.height * 0.7, w.width * 0.45, 700); height: width
+                    color: "white"
+                    Image {
+                        anchors.fill: parent; anchors.margins: parent.width * 0.04
+                        source: wa.qrUrl; cache: false; smooth: false
+                        fillMode: Image.PreserveAspectFit
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: "Código QR para vincular WhatsApp"
+                    }
+                    Text {
+                        visible: !wa.hayQr; anchors.centerIn: parent
+                        text: "Esperando QR…"; color: "black"; font.bold: true; font.pixelSize: w.fs
+                    }
+                }
+                Column {
+                    width: Math.min(w.fs * 18, filaQr.width)
+                    spacing: w.fs * 0.6
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "Vincular el WhatsApp del bot"
+                        color: "white"; font.bold: true; font.pixelSize: w.fs * 1.4
+                        Accessible.role: Accessible.Heading; Accessible.name: text
+                    }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "En el celular con el número del bot: WhatsApp › Dispositivos vinculados › Vincular un dispositivo, y escaneá este código."
+                        color: "white"; font.bold: true; font.pixelSize: w.fs
+                        Accessible.role: Accessible.StaticText; Accessible.name: text
+                    }
+                    Text {
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: "O con el número del bot (con código de país, ej. 5491122334455):"
+                        color: "#ffd040"; font.bold: true; font.pixelSize: w.fs * 0.9
+                        Accessible.role: Accessible.StaticText; Accessible.name: text
+                    }
+                    Rectangle {
+                        width: parent.width; height: w.fs * 2.4
+                        color: "black"; border.color: "white"; border.width: 2; radius: w.fs * 0.3
+                        TextInput {
+                            id: telBot
+                            anchors.fill: parent; anchors.margins: w.fs * 0.5
+                            verticalAlignment: TextInput.AlignVCenter
+                            color: "white"; font.bold: true; font.pixelSize: w.fs * 1.2
+                            inputMethodHints: Qt.ImhDialableCharactersOnly
+                            Accessible.role: Accessible.EditableText
+                            Accessible.name: "Número del bot"
+                        }
+                    }
+                    Opcion { texto: "Pedir código"; onClick: if (telBot.text.trim() !== "") wa.pedirCodigo(telBot.text) }
+                    Text {
+                        visible: wa.codigo !== ""
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: wa.codigo === "…" ? "Pidiendo código…" : "Código: " + wa.codigo + "\nEscribilo en WhatsApp › Dispositivos vinculados › Vincular con el número de teléfono."
+                        color: "#80ff80"; font.bold: true; font.pixelSize: w.fs * 1.2
+                        Accessible.role: Accessible.StaticText; Accessible.name: text
+                    }
+                    Opcion { texto: "Salir"; onClick: Qt.quit() }
+                }
+            }
+        }
     }
 
     // ---------- Panel de error / registro ----------
@@ -94,7 +220,8 @@ Window {
             Row {
                 spacing: w.fs * 0.5
                 Boton { fs: w.fs; texto: "Copiar"; onClick: { try { clipboard.setText(txtErr.text) } catch (e) {} ; txtErr.selectAll(); txtErr.copy() } }
-                Boton { fs: w.fs; texto: "Reintentar"; onClick: { w.verLog = false; w.cargar() } }
+                Boton { fs: w.fs; texto: "Reintentar"; visible: w.juego !== ""; onClick: { w.verLog = false; w.cargar() } }
+                Boton { fs: w.fs; texto: "Menú"; onClick: w.menu() }
                 Boton { fs: w.fs; texto: "Cerrar"; visible: w.errorCarga === ""; onClick: w.verLog = false }
                 Boton { fs: w.fs; texto: "Salir"; onClick: Qt.quit() }
             }
@@ -123,7 +250,7 @@ Window {
 
     // Botoncito para ver el registro aunque la app haya cargado
     Rectangle {
-        visible: w.errorCarga === "" && !w.verLog && !(typeof ventana !== "undefined" && ventana.pip)
+        visible: w.juego !== "" && w.errorCarga === "" && !w.verLog && !(typeof ventana !== "undefined" && ventana.pip)
         z: 999
         width: w.fs * 2.2; height: width; radius: width / 2
         anchors.right: parent.right
@@ -137,6 +264,33 @@ Window {
         Accessible.role: Accessible.Button
         Accessible.name: "Ver registro de mensajes"
         Accessible.onPressAction: w.verLog = true
+    }
+
+    // botón grande del menú: texto blanco en negrita sobre negro, borde blanco
+    component Opcion: Rectangle {
+        id: op
+        property string texto: ""
+        property string detalle: ""
+        signal click()
+        width: parent ? parent.width : 300
+        height: col.implicitHeight + w.fs * 1.4
+        radius: w.fs * 0.5
+        color: maO.pressed ? "#303030" : "black"
+        border.color: "white"; border.width: 3
+        Column {
+            id: col
+            anchors.centerIn: parent
+            width: parent.width - w.fs
+            spacing: w.fs * 0.2
+            Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                   text: op.texto; color: "white"; font.bold: true; font.pixelSize: w.fs * 1.4; Accessible.ignored: true }
+            Text { visible: op.detalle !== ""; width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                   text: op.detalle; color: "#ffd040"; font.bold: true; font.pixelSize: w.fs * 0.9; Accessible.ignored: true }
+        }
+        MouseArea { id: maO; anchors.fill: parent; onClicked: op.click() }
+        Accessible.role: Accessible.Button
+        Accessible.name: op.texto + (op.detalle !== "" ? ". " + op.detalle : "")
+        Accessible.onPressAction: op.click()
     }
 
     component Boton: Rectangle {

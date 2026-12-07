@@ -61,42 +61,42 @@ def guardarMalla(ruta, partes):
 
 # ---------- persona sentada, mirando hacia +Z (en metros; el asiento está en y = 0) ----------
 def cuerpo(brazosArriba):
-    partes = [cilindro((0, 0.02, 0), (0, 0.55, 0), 0.15, 0.19, 12)]               # torso
+    partes = [cilindro((0, 0.02, 0), (0, 0.55, 0), 0.15, 0.19, 7)]               # torso
     partes[0] = (partes[0][0] * [1, 1, 0.62], partes[0][1])                       # más chato adelante-atrás
-    partes.append(esfera((0, 0.53, 0), 0.19, 12, 6, (1, 0.35, 0.62)))            # hombros
-    partes.append(cilindro((0, 0.55, 0), (0, 0.62, 0), 0.05, 0.05, 8))           # cuello
+    partes.append(esfera((0, 0.53, 0), 0.19, 7, 3, (1, 0.35, 0.62)))            # hombros
+    partes.append(cilindro((0, 0.55, 0), (0, 0.62, 0), 0.05, 0.05, 5, False))           # cuello
     for s in (-1, 1):
         partes.append(caja((s * 0.09, 0.05, 0.2), (0.14, 0.12, 0.44)))           # muslos
         partes.append(caja((s * 0.09, -0.2, 0.4), (0.12, 0.45, 0.12)))           # piernas
         if brazosArriba:
-            partes.append(cilindro((s * 0.2, 0.5, 0), (s * 0.3, 1.05, 0.06), 0.05, 0.045, 8))
+            partes.append(cilindro((s * 0.2, 0.5, 0), (s * 0.3, 1.05, 0.06), 0.05, 0.045, 5))
         else:
-            partes.append(cilindro((s * 0.2, 0.5, 0), (s * 0.22, 0.22, 0.12), 0.05, 0.045, 8))
-            partes.append(cilindro((s * 0.22, 0.22, 0.12), (s * 0.12, 0.13, 0.32), 0.045, 0.04, 8))
+            partes.append(cilindro((s * 0.2, 0.5, 0), (s * 0.22, 0.22, 0.12), 0.05, 0.045, 5, False))
+            partes.append(cilindro((s * 0.22, 0.22, 0.12), (s * 0.12, 0.13, 0.32), 0.045, 0.04, 5))
     return partes
 
 
 def cabeza():
-    return [esfera((0, 0.75, 0.01), 0.11, 12, 8, (0.9, 1.05, 1))]
+    return [esfera((0, 0.75, 0.01), 0.11, 8, 5, (0.9, 1.05, 1))]
 
 
 def pelo():
-    return [esfera((0, 0.77, -0.005), 0.118, 12, 5, (0.93, 1.0, 1.02), media=True)]
+    return [esfera((0, 0.77, -0.005), 0.118, 8, 3, (0.93, 1.0, 1.02), media=True)]
 
 
 # ---------- árboles (en metros) ----------
 def tronco():
-    return [cilindro((0, 0, 0), (0, 3.2, 0), 0.28, 0.18, 8)]
+    return [cilindro((0, 0, 0), (0, 3.2, 0), 0.28, 0.18, 5, False)]
 
 
 def copa():
-    return [esfera((0, 4.4, 0), 1.7, 10, 7), esfera((0.9, 3.8, 0.4), 1.2, 9, 6), esfera((-0.8, 3.9, -0.5), 1.25, 9, 6),
-            esfera((0.1, 5.4, -0.2), 1.1, 9, 6)]
+    return [esfera((0, 4.4, 0), 1.7, 8, 5), esfera((0.9, 3.8, 0.4), 1.2, 7, 4), esfera((-0.8, 3.9, -0.5), 1.25, 7, 4),
+            esfera((0.1, 5.4, -0.2), 1.1, 7, 4)]
 
 
 def pino():
-    return [cilindro((0, 1.6, 0), (0, 4.2, 0), 1.7, 0.6, 10), cilindro((0, 3.4, 0), (0, 5.8, 0), 1.3, 0.35, 10),
-            cilindro((0, 5.0, 0), (0, 7.4, 0), 0.9, 0.02, 10)]
+    return [cilindro((0, 1.6, 0), (0, 4.2, 0), 1.7, 0.6, 7), cilindro((0, 3.4, 0), (0, 5.8, 0), 1.3, 0.35, 7),
+            cilindro((0, 5.0, 0), (0, 7.4, 0), 0.9, 0.02, 7)]
 
 
 def generarMallas():

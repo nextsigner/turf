@@ -5,19 +5,20 @@ import QtMultimedia
 // Carrera de caballos: de 10 caballos, en cada carrera corren 5 elegidos al azar y en
 // carriles mezclados. Pista recta con largada (z = 0) y llegada (z = largo).
 // Cada caballo cambia de velocidad al azar durante la carrera y tiene un remate final
-// propio, así que el ganador sale aleatorio. Las apuestas se hacen solo por la web.
+// propio, así que el ganador sale aleatorio. Las apuestas se hacen por WhatsApp.
 // Torneo: cada jugador empieza con 100 fichas; con 0 queda afuera ("PERDIÓ") y el
 // primero que llega a 500 gana el torneo ("GANÓ") y se muestra la tabla.
 // Si el que apostaste sale 2º, te devuelve lo apostado.
 // Apuestas desde un grupo de WhatsApp: en cada carrera se mandan 2 encuestas al grupo
-// (¿a qué caballo? y ¿cuántas fichas?) y cada uno vota en las dos desde su celular.
-// La conexión con WhatsApp está en WhatsApp.qml (usa wabot, el puente que trae Runik).
+// (a cuál y cuántas fichas) y cada uno vota en las dos desde su celular (WhatsApp.qml,
+// que vive en main.qml y usa wabot, el puente que trae Runik).
 
 Item {
     id: r
     anchors.fill: parent
     property real fs: 20
-    signal volverMenu()        // (sin uso en turf: hay un solo juego)
+    signal volverMenu()        // main.qml vuelve a la pantalla de elegir juego
+    // al salir al menú: soltar el puerto 8080 para que lo use el otro juego
 
     // ---------- Datos de la carrera ----------
     readonly property real largo: 5100          // unidades de pista (1700 m)
@@ -45,9 +46,11 @@ Item {
         let a = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         for (let i = a.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); let t = a[i]; a[i] = a[j]; a[j] = t }
         enCarrera = a.slice(0, 5)
+        cielo = 0                                   // caballos: siempre de día
     }
 
     property string estado: "eligiendo"         // eligiendo, cuenta, carrera, fin
+    property int cielo: 0                       // 0 día, 1 atardecer, 2 noche, 3 nublado (Cielo.qml)
     property int cuenta: 3
     property var zs: [-50, -50, -50, -50, -50]  // posición del centro de cada caballo (la nariz está en z + 50)
     property var vs: [0, 0, 0, 0, 0]
@@ -61,16 +64,40 @@ Item {
     property var apuestas: []                   // {nombre, caballo, monto}
     property var resultados: ({})               // nombre -> {gano, cambio}
     readonly property var montosValidos: [20, 40, 60, 100]   // o "todo" (todas las fichas)
+    // Cuotas: cuánto paga cada uno según cuánto le apostaron (como en el hipódromo: al que tiene
+    // menos apuestas, más paga). Sin apuestas, todos pagan 5. Entre 1,5 y 10. Quedan fijas al largar.
+    property var cuotasCarrera: ({})
+    function cuotas() {
+        let total = 0, por = {}
+        for (const a of apuestas) { total += a.monto; por[a.caballo] = (por[a.caballo] || 0) + a.monto }
+        let c = {}
+        for (const k of enCarrera) c[k] = Math.round(Math.max(1.5, Math.min(10, (total + 100) / ((por[k] || 0) + 20))) * 10) / 10
+        return c
+    }
+    function cuotaDe(k) { let c = estado === "eligiendo" ? cuotas() : cuotasCarrera; return c[k] || 5 }
+    // Historial de esta sesión: los últimos ganadores (el más nuevo primero)
+    property var historial: []
+    function victorias(k) { let n = 0; for (const h of historial) if (h.numero === k) n++; return n }
     readonly property int fichasMeta: 500
     property string campeon: ""                 // quien llegó a 500 fichas (fin del torneo)
     property var perdieron: []                  // quienes quedaron en 0 en la última carrera
     property var tabla: []                      // {nombre, fichas} ordenada, al haber campeón
     property int segOtra: 10                    // cuenta para la próxima carrera automática
     // Jugadores de esta carrera: los que votaron alguna encuesta de esta carrera y los que
-    // apostaron en la carrera anterior (si alguien deja de jugar, deja de esperarse su apuesta
-    // a partir de la carrera siguiente; y "▶ Largar" larga igual sin los que faltan).
+    // apostaron en la anterior (si alguien deja de jugar, deja de esperarse su apuesta desde
+    // la carrera siguiente; y "▶ Largar" larga igual sin los que faltan).
     property var enLinea: []
-    property var apostaronAntes: []             // nombres que apostaron en la carrera anterior
+    property var apostaronAntes: []
+    // WhatsApp (WhatsApp.qml, lo pasa main.qml): en cada carrera, 2 encuestas en el grupo
+    property var wa: null
+    property var votoNumero: ({})               // nombre -> número votado
+    property var votoMonto: ({})                // nombre -> "20", "40", "60", "100" o "todo"
+    property int numeroCarrera: 1
+    property int carreraMandada: 0              // última carrera cuyas encuestas se mandaron
+    property string encuestaNumero: ""
+    property string encuestaFichas: ""
+    readonly property var opcionesFichas: ["20", "40", "60", "100", "Todo"]
+    property string aviso: ""                   // ej. "Nico: no te alcanzan las fichas"
     // los que tienen 0 fichas ya no cuentan: quedaron afuera
     readonly property var activosEnLinea: enLinea.filter(n => fichasDe(n) > 0)
     readonly property var faltanApostar: activosEnLinea.filter(n => !apuestas.some(a => a.nombre === n))
@@ -78,21 +105,9 @@ Item {
     // cuando apostaron todos los conectados, larga solo (después de una pausa corta)
     readonly property bool listosTodos: estado === "eligiendo" && activosEnLinea.length > 0 && faltanApostar.length === 0
     onListosTodosChanged: {
-        if (listosTodos) {
-            decir("Apostaron todos. Largan en 5 segundos"); empezarPausa()
-            wa.enviar("✅ Apostaron todos. Largan en 5 segundos (todavía se puede cambiar el voto).")
-        }
+        if (listosTodos) { decir("Apostaron todos. Largan en 5 segundos"); empezarPausa() }
         else { largadaAuto.stop(); segLargada = -1 }
     }
-    // WhatsApp
-    property var quien: ({})                    // id de WhatsApp -> nombre en el juego
-    property var votoCaballo: ({})              // nombre -> número de caballo votado
-    property var votoMonto: ({})                // nombre -> "20", "40", "60", "100" o "todo"
-    property int numeroCarrera: 1
-    property int carreraMandada: 0              // última carrera cuyas encuestas se mandaron
-    property string encuestaCaballo: ""
-    property string encuestaFichas: ""
-    readonly property var opcionesFichas: ["20", "40", "60", "100", "Todo"]
     property real metrosFaltan: 1000
 
     // internos (no hace falta que avisen cambios)
@@ -108,6 +123,12 @@ Item {
     property bool camaraMeta: false              // últimos 2 s: cámara horizontal en la meta
     property real camK: 0                        // 0 = sigue al grupo, 1 = en la meta
     property real camFoco: 0                     // 0 = como estaba, 1 = enfocando al ganador (al terminar)
+    // vista desde arriba: una sola vez, a los 10 s de carrera, durante 3 s
+    // (ojo: no llamarlas "arriba", que es el id del texto de arriba)
+    property bool vistaAlta: false
+    property bool vistaAltaHecha: false
+    property real vistaAltaT: 0
+    property real camAlta: 0
     property bool musicaOn: true
     readonly property var canciones: ["musica/galope.ogg", "musica/cabalgata.ogg", "musica/persecucion.ogg", "musica/fanfarria.ogg"]
     property int cancion: 0
@@ -160,6 +181,16 @@ Item {
         }
     }
 
+    // ---------- Gateras: golpe metálico y campana al abrirse (sonidos/gatera.wav) ----------
+    MediaPlayer {
+        id: sonidoGatera
+        source: Qt.resolvedUrl("sonidos/gatera.wav")
+        audioOutput: AudioOutput { device: salida.device; volume: 1.0 }
+    }
+    // puertas de las gateras: 0 cerradas, 1 abiertas (se abren al largar)
+    property real puertas: (estado === "carrera" || estado === "fin") ? 1 : 0
+    Behavior on puertas { NumberAnimation { duration: 280; easing.type: Easing.OutQuad } }
+
     // ---------- Disparo de largada (ver herramientas/disparo.py) ----------
     // Al disparar, la música baja casi a cero 1,5 s para que el tiro se oiga bien fuerte.
     property bool musicaBaja: false
@@ -190,89 +221,72 @@ Item {
     }
 
     // ---------- Apuestas por WhatsApp ----------
-    WhatsApp {
-        id: wa
-        onVoto: (de, nombre, encuesta, opciones) => r.alVotar(de, nombre, encuesta, opciones)
-        onMensaje: (de, nombre, texto) => r.alMensaje(de, nombre, texto)
-        onGrupoElegido: {
-            r.carreraMandada = 0
-            wa.enviar("🏇 *Turf*: este grupo quedó elegido para las carreras de caballos.\n"
-                      + "En cada carrera llegan 2 encuestas: votá *a qué caballo* y *cuántas fichas*. "
-                      + "Todos empiezan con 100 fichas; gana el torneo el primero que llega a " + r.fichasMeta + ".\n"
-                      + "Escribí *fichas* para ver cómo va el torneo.")
-        }
+    Connections {
+        target: r.wa
+        function onVoto(de, nombre, encuesta, opciones) { r.alVotar(nombre, encuesta, opciones) }
+        function onGrupoElegido() { r.carreraMandada = 0 }
     }
     Timer {
-        // cuando WhatsApp está listo y hay carrera nueva: mandar las encuestas
+        // cuando WhatsApp está listo y hay carrera nueva: mandar las 2 encuestas
         interval: 1000; repeat: true; running: true
         onTriggered: r.mandarEncuestas()
     }
+    Timer { id: borrarAviso; interval: 6000; onTriggered: r.aviso = "" }
     function mandarEncuestas() {
-        if (!wa.listo || estado !== "eligiendo" || carreraMandada === numeroCarrera) return
+        if (!wa || !wa.listo || estado !== "eligiendo" || carreraMandada === numeroCarrera) return
         carreraMandada = numeroCarrera
-        encuestaCaballo = ""; encuestaFichas = ""
+        encuestaNumero = ""; encuestaFichas = ""
         let corren = enCarrera.slice().sort((a, b) => a - b).map(k => k + " " + nombreDe(k))
-        wa.enviar("🏇 *Carrera " + numeroCarrera + "*. Corren: " + corren.join(", ") + ".\n"
-                  + "Votá en las 2 encuestas: el caballo y las fichas. Se puede cambiar el voto hasta la largada.")
         let n = numeroCarrera
-        wa.encuesta("Carrera " + n + " · ¿A qué caballo apostás?", corren, function(id) { if (r.numeroCarrera === n) r.encuestaCaballo = id })
+        wa.encuesta("Carrera " + n + " · ¿A qué caballo apostás?", corren, function(id) { if (r.numeroCarrera === n) r.encuestaNumero = id })
         wa.encuesta("Carrera " + n + " · ¿Cuántas fichas?", opcionesFichas, function(id) { if (r.numeroCarrera === n) r.encuestaFichas = id })
     }
-    // el nombre de cada jugador es el de su WhatsApp (si dos se llaman igual, al segundo se le agrega un número)
-    function nombreDeJugador(de, nombre) {
-        if (quien[de] !== undefined) return quien[de]
-        let n = nombre.substring(0, 20), base = n, k = 2
-        let usados = Object.keys(quien).map(x => quien[x])
-        while (usados.indexOf(n) >= 0) n = base.substring(0, 17) + " " + (k++)
-        let q = Object.assign({}, quien); q[de] = n; quien = q
-        return n
-    }
-    function alVotar(de, nombre, encuesta, opciones) {
+    function alVotar(n, encuesta, opciones) {
         if (estado !== "eligiendo") return
-        if (encuesta !== encuestaCaballo && encuesta !== encuestaFichas) return    // encuesta de otra carrera
-        let n = nombreDeJugador(de, nombre)
+        if (encuesta === "" || (encuesta !== encuestaNumero && encuesta !== encuestaFichas)) return   // de otra carrera
         if (enLinea.indexOf(n) < 0) { let l = enLinea.slice(); l.push(n); enLinea = l }
-        let vc = Object.assign({}, votoCaballo), vm = Object.assign({}, votoMonto)
+        let vn = Object.assign({}, votoNumero), vm = Object.assign({}, votoMonto)
         let op = opciones.length > 0 ? opciones[0] : ""
-        if (encuesta === encuestaCaballo) { if (op === "") delete vc[n]; else vc[n] = parseInt(op) }
+        if (encuesta === encuestaNumero) { if (op === "") delete vn[n]; else vn[n] = parseInt(op) }
         else { if (op === "") delete vm[n]; else vm[n] = (op === "Todo") ? "todo" : op }
-        votoCaballo = vc; votoMonto = vm
-        if (vc[n] === undefined || vm[n] === undefined) {
-            // le falta una de las dos: si tenía apuesta, se la saca
+        votoNumero = vn; votoMonto = vm
+        if (vn[n] === undefined || vm[n] === undefined) {
+            // le falta votar una de las dos: si tenía apuesta, se la saca
             if (apuestas.some(a => a.nombre === n)) apuestas = apuestas.filter(a => a.nombre !== n)
             return
         }
-        let res = apostar(n, vc[n], vm[n])
-        if (!res.ok) {
+        let res = api({ ruta: "/api/apostar", metodo: "POST", json: { nombre: n, caballo: vn[n], monto: vm[n] } })
+        if (!res.cuerpo.ok) {
             apuestas = apuestas.filter(a => a.nombre !== n)
-            wa.enviar(n + ": " + res.mensaje)
+            aviso = n + ": " + res.cuerpo.mensaje
+            borrarAviso.restart()
+            decir(aviso, false, n)
         }
     }
-    function alMensaje(de, nombre, texto) {
-        let t = texto.trim().toLowerCase()
-        if (t === "fichas" || t === "torneo") {
-            let tv = tablaEnVivo()
-            wa.enviar(tv.length === 0 ? "Todavía no hay jugadores en el torneo."
-                      : "🏆 *Torneo* (meta: " + fichasMeta + " fichas)\n"
-                        + tv.map((x, i) => (i + 1) + "º " + x.nombre + ": " + x.fichas).join("\n"))
+
+    function api(p) {
+        if (p.ruta === "/api/apostar" && p.metodo === "POST") {
+            let d = p.json || {}
+            let n = String(d.nombre || "").trim().substring(0, 20)
+            let c = parseInt(d.caballo)
+            if (estado !== "eligiendo") return { cuerpo: { ok: false, mensaje: "Las apuestas están cerradas." } }
+            if (n === "") return { estado: 400, cuerpo: { ok: false, mensaje: "Falta el nombre." } }
+            if (enCarrera.indexOf(c) < 0) return { estado: 400, cuerpo: { ok: false, mensaje: "Ese caballo no corre en esta carrera." } }
+            let j = Object.assign({}, jugadores)
+            if (j[n] === undefined) j[n] = 100                     // empieza con 100
+            if (j[n] <= 0) return { cuerpo: { ok: false, mensaje: "Perdiste todas tus fichas: quedaste afuera de este torneo." } }
+            let m = (d.monto === "todo") ? j[n] : parseInt(d.monto)
+            if (montosValidos.indexOf(m) < 0 && m !== j[n]) return { estado: 400, cuerpo: { ok: false, mensaje: "Monto inválido." } }
+            if (m > j[n]) return { cuerpo: { ok: false, mensaje: "No te alcanzan las fichas (tenés " + j[n] + ")." } }
+            jugadores = j
+            let nueva = apuestas.filter(a => a.nombre !== n)
+            nueva.push({ nombre: n, caballo: c, monto: m })
+            apuestas = nueva
+            decir(n + " apostó " + m + " al " + c, false, n)     // si cambia la apuesta, reemplaza el aviso pendiente
+            if (listosTodos && segLargada >= 0) { segLargada = pausaLargada; esperaVoz = 0 }   // corrigió: otros 5 s
+            return { cuerpo: { ok: true, mensaje: "Apostaste " + m + " fichas al " + c + " " + nombreDe(c) + ".", fichas: j[n] } }
         }
-    }
-    function apostar(n, c, monto) {
-        if (estado !== "eligiendo") return { ok: false, mensaje: "Las apuestas están cerradas." }
-        if (enCarrera.indexOf(c) < 0) return { ok: false, mensaje: "Ese caballo no corre en esta carrera." }
-        let j = Object.assign({}, jugadores)
-        if (j[n] === undefined) j[n] = 100                     // empieza con 100
-        if (j[n] <= 0) return { ok: false, mensaje: "perdiste todas tus fichas: quedaste afuera de este torneo." }
-        let m = (monto === "todo") ? j[n] : parseInt(monto)
-        if (montosValidos.indexOf(m) < 0 && m !== j[n]) return { ok: false, mensaje: "monto inválido." }
-        if (m > j[n]) return { ok: false, mensaje: "no te alcanzan las fichas (tenés " + j[n] + "). Elegí otro monto." }
-        jugadores = j
-        let nueva = apuestas.filter(a => a.nombre !== n)
-        nueva.push({ nombre: n, caballo: c, monto: m })
-        apuestas = nueva
-        decir(n + " apostó " + m + " al " + c, false, n)     // si cambia la apuesta, reemplaza el aviso pendiente
-        if (listosTodos && segLargada >= 0) { segLargada = pausaLargada; esperaVoz = 0 }   // corrigió: otros 5 s
-        return { ok: true }
+        return { estado: 404, cuerpo: { ok: false, mensaje: "Ruta desconocida" } }
     }
 
     function liquidar() {
@@ -281,13 +295,15 @@ Item {
         for (const a of apuestas) {
             let gano = a.caballo === ganadorNum
             let segundo = !gano && a.caballo === segundoNum
-            // gana: cobra 5 veces lo apostado; 2º: se le devuelve lo apostado; si no, lo pierde
-            let cambio = gano ? a.monto * 4 : (segundo ? 0 : -a.monto)
+            // gana: cobra lo apostado por la cuota; 2º: se le devuelve lo apostado; si no, lo pierde
+            let cambio = gano ? Math.round(a.monto * (cuotasCarrera[a.caballo] || 5)) - a.monto : (segundo ? 0 : -a.monto)
             j[a.nombre] = Math.max(0, fichasDe(a.nombre) + cambio)
             res[a.nombre] = { gano: gano, segundo: segundo, cambio: cambio }
         }
         jugadores = j
         resultados = res
+        let hist = [{ numero: ganadorNum, nombre: nombreDe(ganadorNum), color: colores[ganadorNum - 1], cuota: cuotasCarrera[ganadorNum] || 5 }].concat(historial)
+        historial = hist.slice(0, 20)
         // quienes quedaron en 0 fichas: PERDIÓ (ya no hace falta su apuesta para largar)
         perdieron = apuestas.filter(a => j[a.nombre] <= 0).map(a => a.nombre)
         // el que llegó a 500 (si llegan varios, el que más tiene): GANÓ el torneo
@@ -350,8 +366,8 @@ Item {
         perdieron = []
         apostaronAntes = apuestas.map(a => a.nombre)
         enLinea = apostaronAntes.filter(n => fichasDe(n) > 0)
-        votoCaballo = ({}); votoMonto = ({})
-        encuestaCaballo = ""; encuestaFichas = ""
+        votoNumero = ({}); votoMonto = ({}); aviso = ""
+        encuestaNumero = ""; encuestaFichas = ""
         numeroCarrera++
         sortear()
         cancion = (cancion + 1) % canciones.length
@@ -365,7 +381,7 @@ Item {
         llego = [false, false, false, false, false]
         ranking = ""
         metrosFaltan = largo * metrosPorUnidad
-        camZ = 0; camDist = camMin
+        camZ = 0; camDist = camMin; vistaAlta = false; vistaAltaHecha = false; vistaAltaT = 0; camAlta = 0
         camaraMeta = false; camK = 0; camFoco = 0
         tCarrera = 0; kVel = 1; escalaTiempo = 1; tGanador = -1
         estado = "eligiendo"
@@ -402,6 +418,7 @@ Item {
             remate[i] = 0.92 + 0.25 * Math.random()
         }
         relatoReiniciar()
+        cuotasCarrera = cuotas()
         cuenta = 3
         estado = "cuenta"
         decir("3", true)
@@ -414,7 +431,7 @@ Item {
         onTriggered: {
             r.cuenta--
             if (r.cuenta > 0) { r.decir(String(r.cuenta), true) }
-            else { stop(); r.musicaBaja = true; subirMusica.restart(); disparo.stop(); disparo.play(); r.estado = "carrera"; r.decir("¡Largaron!", true) }
+            else { stop(); r.musicaBaja = true; subirMusica.restart(); disparo.stop(); disparo.play(); sonidoGatera.stop(); sonidoGatera.play(); r.estado = "carrera"; r.decir("¡Largaron!", true) }
         }
     }
 
@@ -495,6 +512,10 @@ Item {
             if ((largo - (z[li] + 50)) / Math.max(v[li] * kVel, 1) < 2) camaraMeta = true
         }
         camK += ((camaraMeta ? 1 : 0) - camK) * Math.min(1, dtReal * 5)
+        // vista desde arriba a mitad de carrera (una sola vez)
+        if (!vistaAltaHecha && tCarrera >= 10 && !camaraMeta) { vistaAlta = true; vistaAltaHecha = true; vistaAltaT = 0 }
+        if (vistaAlta) { vistaAltaT += dtReal; if (vistaAltaT > 3 || camaraMeta) vistaAlta = false }
+        camAlta += ((vistaAlta ? 1 : 0) - camAlta) * Math.min(1, dtReal * 1.8)
 
         // fin: todos llegaron y frenaron bastante
         if (orden.length === 5 && Math.max.apply(null, v) < 25) estado = "fin"
@@ -559,6 +580,20 @@ Item {
         running: r.estado === "carrera"
         onTriggered: r.paso(Math.min(frameTime, 0.05))
     }
+    // después de la llegada los caballos terminan de frenar al paso, hasta quedar quietos
+    FrameAnimation {
+        running: r.estado === "fin" && Math.max.apply(null, r.vs) > 0.5
+        onTriggered: {
+            let dt = Math.min(frameTime, 0.05), z = r.zs.slice(), v = r.vs.slice(), f = r.fases.slice()
+            for (let i = 0; i < 5; i++) {
+                v[i] *= Math.exp(-dt * 0.9)
+                if (v[i] < 0.5) v[i] = 0
+                z[i] += v[i] * dt
+                f[i] += dt * (v[i] / r.velBase) * 2 * Math.PI * 2.08
+            }
+            r.zs = z; r.vs = v; r.fases = f
+        }
+    }
     // al terminar: la cámara va (en 1 segundo, suave) a enfocar al caballo ganador
     FrameAnimation {
         running: r.estado === "fin" && r.camFoco < 0.999
@@ -569,12 +604,16 @@ Item {
     View3D {
         anchors.fill: parent
         camera: camara
+        // se dibuja al 80 % de la resolución de la pantalla y se agranda (mucho más liviano en
+        // celulares con pantallas de alta resolución; los textos de encima siguen nítidos)
+        explicitTextureWidth: Math.max(1, Math.round(width * 0.8))
+        explicitTextureHeight: Math.max(1, Math.round(height * 0.8))
 
         environment: SceneEnvironment {
             clearColor: "#0a1020"
             backgroundMode: SceneEnvironment.Color
             antialiasingMode: SceneEnvironment.MSAA
-            antialiasingQuality: SceneEnvironment.Medium
+            antialiasingQuality: SceneEnvironment.Low
         }
 
         // Cámara única en perspectiva: de costado, alta y un poco adelante del grupo.
@@ -593,18 +632,33 @@ Item {
             readonly property vector3d foco: Qt.vector3d(r.carril(carrilGanador) - 0.7514 * distFoco,
                                                          35 + 0.4509 * distFoco,
                                                          r.zs[carrilGanador] + 85 + 0.4809 * distFoco)
-            readonly property vector3d base: seguir.times(1 - r.camK).plus(meta.times(r.camK))
+            // desde arriba: alto sobre el grupo, mirando casi derecho hacia abajo (corren de izquierda a derecha)
+            readonly property real suave: r.camAlta * r.camAlta * (3 - 2 * r.camAlta)
+            readonly property vector3d desdeArriba: Qt.vector3d(-40, 380 + r.camDist * 1.3, r.camZ + 30)
+            readonly property vector3d base0: seguir.times(1 - r.camK).plus(meta.times(r.camK))
+            readonly property vector3d base: base0.times(1 - suave).plus(desdeArriba.times(suave))
             position: base.times(1 - r.camFoco).plus(foco.times(r.camFoco))
-            eulerRotation.y: (-72.9 - 17.1 * r.camK) * (1 - r.camFoco) + (-57.4) * r.camFoco
-            eulerRotation.x: (-36.3 * (1 - r.camK)) * (1 - r.camFoco) + (-26.8) * r.camFoco
+            eulerRotation.y: ((-72.9 - 17.1 * r.camK) * (1 - suave) + (-90) * suave) * (1 - r.camFoco) + (-57.4) * r.camFoco
+            eulerRotation.x: ((-36.3 * (1 - r.camK)) * (1 - suave) + (-82) * suave) * (1 - r.camFoco) + (-26.8) * r.camFoco
             fieldOfViewOrientation: r.width < r.height ? PerspectiveCamera.Horizontal : PerspectiveCamera.Vertical
             fieldOfView: r.width < r.height ? 62 : 45
             clipNear: 5
             clipFar: 6000
         }
 
-        DirectionalLight { eulerRotation.x: -45; eulerRotation.y: -60; brightness: 1.1 }
-        DirectionalLight { eulerRotation.x: -25; eulerRotation.y: 120; brightness: 0.45 }
+        // cielo al azar en cada carrera, centrado en la cámara; las luces cambian con él
+        Cielo { id: cieloEsc; tipo: r.cielo; radio: 5400; position: camara.position }
+        // sol (o luna) con sombras
+        DirectionalLight {
+            eulerRotation.x: cieloEsc.solAltura; eulerRotation.y: cieloEsc.solGiro
+            color: cieloEsc.solColor; brightness: cieloEsc.solBrillo
+            castsShadow: true
+            shadowFactor: cieloEsc.sombra
+            shadowMapQuality: Light.ShadowMapQualityMedium
+            shadowMapFar: 2600
+            csmNumSplits: 1
+        }
+        DirectionalLight { eulerRotation.x: -25; eulerRotation.y: 120; color: cieloEsc.rellenoColor; brightness: cieloEsc.rellenoBrillo }
         DirectionalLight { eulerRotation.x: 60; brightness: 0.15 }
 
         // pasto (textura repetida en espejo, así no se notan las uniones; una baldosa = 80 unidades)
@@ -734,22 +788,22 @@ Item {
         // público: personas sentadas mirando la carrera (cuerpo, cabeza y pelo de cada una, con
         // colores distintos), generadas con herramientas/personas.py. FileInstancing dibuja todas de una vez.
         Node {
-            Model { source: Qt.resolvedUrl("gente/cuerpo_abajo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_cuerpos_abajo.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_abajo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_cuerpos_abajo.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.85; cullMode: Material.NoCulling } }
-            Model { source: Qt.resolvedUrl("gente/cuerpo_arriba.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_cuerpos_arriba.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_arriba.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_cuerpos_arriba.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.85; cullMode: Material.NoCulling } }
-            Model { source: Qt.resolvedUrl("gente/cabeza.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_cabezas.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cabeza.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_cabezas.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.6; cullMode: Material.NoCulling } }
-            Model { source: Qt.resolvedUrl("gente/pelo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_pelos.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("gente/pelo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/caballos_pelos.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
         }
         // árboles del fondo (tronco y copa redonda o de pino)
         Node {
-            Model { source: Qt.resolvedUrl("fondo/tronco.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_troncos.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/tronco.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_troncos.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.95 } }
-            Model { source: Qt.resolvedUrl("fondo/copa.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_copas.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/copa.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_copas.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
-            Model { source: Qt.resolvedUrl("fondo/pino.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_pinos.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/pino.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/caballos_pinos.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
         }
         // pared de atrás y techo
@@ -773,6 +827,55 @@ Item {
             }
         }
 
+        // ---------- Gateras de largada: un box por carril con dos puertas que se abren hacia adelante ----------
+        Node {
+            id: gateras
+            // separadores entre carriles (acolchados) y postes
+            Repeater3D {
+                model: 6
+                delegate: Node {
+                    required property int index
+                    x: -131.25 + 52.5 * index
+                    Model { source: "#Cube"; y: 50; z: -53; scale: Qt.vector3d(0.035, 0.75, 1.1)
+                            materials: PrincipledMaterial { baseColor: "#2f7d3a"; roughness: 0.6 } }
+                    Model { source: "#Cube"; y: 58; z: 2; scale: Qt.vector3d(0.06, 1.16, 0.06)
+                            materials: PrincipledMaterial { baseColor: "#e8e8e8"; roughness: 0.4; metalness: 0.4 } }
+                    Model { source: "#Cube"; y: 58; z: -108; scale: Qt.vector3d(0.06, 1.16, 0.06)
+                            materials: PrincipledMaterial { baseColor: "#e8e8e8"; roughness: 0.4; metalness: 0.4 } }
+                    Model { source: "#Cube"; y: 114; z: -53; scale: Qt.vector3d(0.05, 0.05, 1.12)
+                            materials: PrincipledMaterial { baseColor: "#e8e8e8"; roughness: 0.4; metalness: 0.4 } }
+                }
+            }
+            // vigas de arriba (adelante y atrás)
+            Model { source: "#Cube"; y: 116; z: 2; scale: Qt.vector3d(2.7, 0.07, 0.07); materials: PrincipledMaterial { baseColor: "#2f7d3a"; roughness: 0.5 } }
+            Model { source: "#Cube"; y: 116; z: -108; scale: Qt.vector3d(2.7, 0.07, 0.07); materials: PrincipledMaterial { baseColor: "#2f7d3a"; roughness: 0.5 } }
+            // por carril: cartel con el número y las dos puertas
+            Repeater3D {
+                model: 5
+                delegate: Node {
+                    required property int index
+                    x: r.carril(index)
+                    Model { source: "#Rectangle"; y: 103; z: 5; scale: Qt.vector3d(0.16, 0.16, 1)
+                            materials: PrincipledMaterial {
+                                baseColorMap: Texture { source: Qt.resolvedUrl("auto/numero" + r.enCarrera[index] + ".png") }
+                                roughness: 0.6 } }
+                    // puerta izquierda (bisagra en el separador de la izquierda) y derecha
+                    Node {
+                        x: -26.25; z: 4
+                        eulerRotation.y: -100 * r.puertas
+                        Model { source: "#Cube"; x: 12.8; y: 48; scale: Qt.vector3d(0.25, 0.72, 0.025)
+                                materials: PrincipledMaterial { baseColor: "#e04030"; roughness: 0.5 } }
+                    }
+                    Node {
+                        x: 26.25; z: 4
+                        eulerRotation.y: 100 * r.puertas
+                        Model { source: "#Cube"; x: -12.8; y: 48; scale: Qt.vector3d(0.25, 0.72, 0.025)
+                                materials: PrincipledMaterial { baseColor: "#e04030"; roughness: 0.5 } }
+                    }
+                }
+            }
+        }
+
         // los 5 caballos de esta carrera
         Repeater3D {
             model: 5
@@ -783,14 +886,20 @@ Item {
                 z: r.zs[index]
                 fase: r.fases[index]
                 intensidad: Math.min(1, r.vs[index] / 143)
-                // el que va primero brilla un 30 % más
-                brillo: (r.estado === "carrera" || r.estado === "fin") && r.posiciones[0] === r.enCarrera[index] ? 0.3 : 0
+                // trote cuando va despacio (al largar y después de la llegada), galope cuando va rápido
+                marcha: Math.max(0, Math.min(1, (r.vs[index] / r.velBase - 0.35) / 0.3))
             }
+        }
+        // polvo de los cascos (si el módulo de partículas no está, no se carga y no pasa nada)
+        Loader3D {
+            source: Qt.resolvedUrl("PolvoCaballos.qml")
+            onLoaded: item.carrera = r
         }
     }
 
     // ---------- Texto de arriba ----------
     Rectangle {
+        id: panelArriba
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -808,7 +917,7 @@ Item {
                 color: "white"; font.bold: true
                 font.pixelSize: r.estado === "cuenta" ? r.fs * 2.2 : r.fs * 1.2
                 text: {
-                    if (r.estado === "eligiendo") return r.listosTodos ? (r.segLargada > 0 ? "¡Apostaron todos! Largan en " + r.segLargada + "…\nSe puede cambiar la apuesta" : "¡Apostaron todos! Ya largan…") : "Apuestas abiertas"
+                    if (r.estado === "eligiendo") return r.listosTodos ? (r.segLargada > 0 ? "¡Apostaron todos! Largan en " + r.segLargada + "…\nSe puede cambiar la apuesta" : "¡Apostaron todos! Ya largan…") : "Apuestas abiertas" + (r.historial.length ? "\nÚltimos: " + r.historial.slice(0, 5).map(h => h.numero).join(" · ") : "")
                     if (r.estado === "cuenta") return String(r.cuenta)
                     if (r.orden.length > 0) return "¡Ganó el " + r.ganadorNum + "!"
                     return "¡Largaron!  Faltan " + Math.round(r.metrosFaltan) + " m"
@@ -817,13 +926,13 @@ Item {
                 Accessible.name: text
             }
             Text {
-                visible: r.estado === "eligiendo" && !wa.listo && !(wa.estado === "sin_vincular")
+                visible: r.estado === "eligiendo" && r.aviso !== ""
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 color: "#ffb080"
                 font.bold: true; font.pixelSize: r.fs
-                text: r.textoWhatsApp()
+                text: r.aviso
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
             }
@@ -879,7 +988,7 @@ Item {
                 BotonG {
                     tam: r.fs * 0.5
                     texto: "▶ Largar"
-                    nombre: r.puedeLargar ? "Largar la carrera" : "Largar igual, sin " + r.faltanApostar.join(", ")
+                    nombre: r.puedeLargar ? "Largar la carrera" : "Largar, no disponible: falta que apueste " + r.faltanApostar.join(", ")
                     onClick: r.largar(true)
                 }
                 BotonG {
@@ -888,94 +997,75 @@ Item {
                     nombre: r.musicaOn ? "Música encendida. Tocar para apagar" : "Música apagada. Tocar para encender"
                     onClick: r.musicaOn = !r.musicaOn
                 }
+                BotonG {
+                    tam: r.fs * 0.5
+                    texto: "☰ Menú"
+                    nombre: "Volver al menú para elegir carrera de caballos o de autos"
+                    onClick: r.volverMenu()
+                }
                 BotonG { tam: r.fs * 0.5; texto: "Salir"; onClick: Qt.quit() }
             }
             Text {
+                visible: r.wa !== null
                 width: parent.width
-                wrapMode: Text.WordWrap
+                wrapMode: Text.WrapAnywhere
                 color: "#ffd040"; font.bold: true; font.pixelSize: r.fs * 0.7
-                text: r.textoWhatsApp()
+                // la IP (con el puerto, que el navegador necesita)
+                text: r.wa ? r.wa.texto() : ""
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
             }
         }
     }
 
-    // ---------- Vincular WhatsApp: QR grande en el medio (o código con el número) ----------
+    // ---------- Tabla fija: jugadores de esta carrera y sus fichas ----------
     Rectangle {
-        visible: r.estado === "eligiendo" && wa.estado === "sin_vincular"
-        z: 50
-        anchors.centerIn: parent
-        width: Math.min(parent.width - r.fs * 2, colQr.implicitWidth + r.fs * 2)
-        height: Math.min(parent.height - r.fs * 2, colQr.implicitHeight + r.fs * 2)
-        radius: r.fs * 0.6
-        color: "black"; border.color: "white"; border.width: 3
-        Flickable {
-            anchors.fill: parent; anchors.margins: r.fs
-            contentHeight: colQr.implicitHeight; clip: true
-            Row {
-                id: colQr
-                spacing: r.fs
-                Rectangle {
-                    // el QR va sobre blanco para que la cámara lo lea bien
-                    width: Math.min(r.height * 0.6, r.width * 0.4); height: width
-                    color: "white"
-                    Image {
-                        anchors.fill: parent; anchors.margins: parent.width * 0.04
-                        source: wa.qrUrl; cache: false; smooth: false
-                        fillMode: Image.PreserveAspectFit
-                        Accessible.role: Accessible.Graphic
-                        Accessible.name: "Código QR para vincular WhatsApp"
-                    }
-                    Text {
-                        visible: !wa.hayQr; anchors.centerIn: parent
-                        text: "Esperando QR…"; color: "black"; font.bold: true; font.pixelSize: r.fs
-                    }
-                }
-                Column {
-                    width: Math.min(r.fs * 16, r.width * 0.45)
-                    spacing: r.fs * 0.5
-                    Text {
-                        width: parent.width; wrapMode: Text.WordWrap
-                        text: "Vincular el WhatsApp del bot"
-                        color: "white"; font.bold: true; font.pixelSize: r.fs * 1.3
-                        Accessible.role: Accessible.Heading; Accessible.name: text
-                    }
-                    Text {
-                        width: parent.width; wrapMode: Text.WordWrap
-                        text: "En el celular con el número del bot: WhatsApp › Dispositivos vinculados › Vincular un dispositivo, y escaneá este código."
-                        color: "white"; font.bold: true; font.pixelSize: r.fs * 0.8
-                        Accessible.role: Accessible.StaticText; Accessible.name: text
-                    }
-                    Text {
-                        width: parent.width; wrapMode: Text.WordWrap
-                        text: "O con el número (con código de país, ej. 5491122334455):"
-                        color: "#ffd040"; font.bold: true; font.pixelSize: r.fs * 0.7
-                        Accessible.role: Accessible.StaticText; Accessible.name: text
-                    }
+        id: tablaJugadores
+        z: 20
+        anchors.left: parent.left
+        anchors.top: panelArriba.bottom
+        anchors.leftMargin: r.fs * 0.4 + r.SafeArea.margins.left
+        anchors.topMargin: r.fs * 0.4
+        width: colJug.implicitWidth + r.fs
+        height: colJug.implicitHeight + r.fs * 0.8
+        radius: r.fs * 0.4
+        color: "#e0000000"
+        border.color: "white"; border.width: 2
+        Column {
+            id: colJug
+            x: r.fs * 0.5; y: r.fs * 0.4
+            spacing: r.fs * 0.2
+            Text {
+                text: "Jugadores · fichas"
+                color: "#ffd040"; font.bold: true; font.pixelSize: r.fs * 0.9
+                Accessible.role: Accessible.Heading; Accessible.name: text
+            }
+            Text {
+                visible: r.enLinea.length === 0
+                text: "Voten en las encuestas\ndel grupo de WhatsApp"
+                color: "white"; font.bold: true; font.pixelSize: r.fs * 0.8
+                Accessible.role: Accessible.StaticText; Accessible.name: text
+            }
+            Repeater {
+                model: r.enLinea
+                delegate: Row {
+                    required property string modelData
+                    readonly property var ap: r.apuestas.find(a => a.nombre === modelData)
+                    readonly property int fichas: r.fichasDe(modelData)
+                    readonly property int puesto: ap ? r.posiciones.indexOf(ap.caballo) + 1 : 0
+                    spacing: r.fs * 0.3
                     Rectangle {
-                        width: parent.width; height: r.fs * 2
-                        color: "black"; border.color: "white"; border.width: 2; radius: r.fs * 0.3
-                        TextInput {
-                            id: telBot
-                            anchors.fill: parent; anchors.margins: r.fs * 0.4
-                            verticalAlignment: TextInput.AlignVCenter
-                            color: "white"; font.bold: true; font.pixelSize: r.fs
-                            inputMethodHints: Qt.ImhDialableCharactersOnly
-                            Accessible.role: Accessible.EditableText
-                            Accessible.name: "Número del bot"
-                        }
-                    }
-                    BotonG {
-                        tam: r.fs * 0.5
-                        texto: "Pedir código"
-                        onClick: if (telBot.text.trim() !== "") wa.pedirCodigo(telBot.text)
+                        width: r.fs * 0.8; height: width; radius: width / 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: ap ? r.colores[ap.caballo - 1] : "transparent"
+                        border.color: "white"; border.width: 2
                     }
                     Text {
-                        visible: wa.codigo !== ""
-                        width: parent.width; wrapMode: Text.WordWrap
-                        text: wa.codigo === "…" ? "Pidiendo código…" : "Código: " + wa.codigo + "\nEn WhatsApp › Dispositivos vinculados › Vincular con el número de teléfono."
-                        color: "#80ff80"; font.bold: true; font.pixelSize: r.fs
+                        color: fichas <= 0 ? "#ff6060" : "white"; font.bold: true; font.pixelSize: r.fs
+                        text: modelData + "  " + fichas
+                              + (ap ? "  → " + ap.caballo + " (" + ap.monto + ")"
+                                      + ((r.estado === "carrera" || r.estado === "fin") && puesto > 0 ? "  " + puesto + "º" : "")
+                                    : (fichas <= 0 ? "  afuera" : (r.estado === "eligiendo" ? "  falta votar" : "")))
                         Accessible.role: Accessible.StaticText; Accessible.name: text
                     }
                 }
@@ -983,9 +1073,9 @@ Item {
         }
     }
 
-    // ---------- Cuadro de apuestas durante la carrera ----------
+    // (el cuadro de apuestas de la carrera quedó reemplazado por la tabla de jugadores)
     Rectangle {
-        visible: (r.estado === "cuenta" || r.estado === "carrera") && r.apuestas.length > 0
+        visible: false
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.leftMargin: r.fs * 0.5
@@ -1115,42 +1205,9 @@ Item {
         }
     }
 
-    function textoWhatsApp() {
-        if (wa.estado === "sin_wabot") return wa.error
-        if (wa.estado === "iniciando") return "WhatsApp: iniciando…"
-        if (wa.estado === "sin_vincular") return "WhatsApp: falta vincular el número del bot"
-        if (wa.estado === "conectando") return "WhatsApp: conectando…"
-        if (wa.estado === "desconectado") return "WhatsApp: sin conexión, reintentando…"
-        if (wa.estado === "error") return "WhatsApp: error: " + wa.error
-        if (wa.grupo === "") return "Escribí  " + wa.palabra + "  en el grupo de WhatsApp donde quieren jugar"
-        return "WhatsApp: grupo " + (wa.nombreGrupo !== "" ? "«" + wa.nombreGrupo + "»" : "elegido")
-               + " · para cambiarlo, escribí " + wa.palabra + " en otro grupo"
-    }
-    // resultado para el grupo de WhatsApp
-    function textoResultado() {
-        let t = "🏁 *Carrera " + numeroCarrera + "*: ganó el " + ganadorNum + " " + nombreDe(ganadorNum) + "\n"
-        t += orden.map((c, i) => (i + 1) + "º " + enCarrera[c] + " " + nombreDe(enCarrera[c])).join(" · ")
-        if (apuestas.length > 0) {
-            t += "\n"
-            for (const a of apuestas) {
-                let rr = resultados[a.nombre]
-                t += "\n" + a.nombre + (rr.gano ? " ganó " + rr.cambio : (rr.segundo ? " recuperó " + a.monto + " (salió 2º)" : " perdió " + (-rr.cambio)))
-                     + " · tiene " + fichasDe(a.nombre)
-            }
-        }
-        for (const n of perdieron) t += "\n❌ *" + n.toUpperCase() + "* PERDIÓ: quedó sin fichas"
-        if (campeon !== "") {
-            t += "\n\n🏆 *" + campeon.toUpperCase() + "* GANÓ EL TORNEO\n"
-            t += tabla.map((x, i) => (i + 1) + "º " + x.nombre + ": " + x.fichas).join("\n")
-            t += "\nLa próxima carrera empieza un torneo nuevo."
-        }
-        return t
-    }
     onEstadoChanged: {
-        if (estado === "carrera" && apuestas.length > 0) wa.enviar("🔫 ¡Largaron! Carrera " + numeroCarrera)
         if (estado !== "fin") return
         liquidar()
-        if (orden.length > 0 && apuestas.length > 0) wa.enviar(textoResultado())
         if (orden.length > 0 && apuestas.length > 0) {
             let g = apuestas.filter(a => a.caballo === ganadorNum).map(a => a.nombre)
             let t = g.length > 0 ? "Ganaron: " + g.join(", ") + "." : "Nadie le acertó al ganador."
