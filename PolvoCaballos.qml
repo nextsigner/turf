@@ -11,6 +11,7 @@ Node {
 
     ParticleSystem3D {
         id: sistema
+        logging: true
         SpriteParticle3D {
             id: polvo
             sprite: Texture { source: Qt.resolvedUrl("suelo/polvo.png") }
@@ -42,9 +43,9 @@ Node {
                 emitRate: Math.min(1, v / 143) * 12
                 lifeSpan: 700
                 lifeSpanVariation: 200
-                particleScale: 1.1
-                particleScaleVariation: 0.5
-                particleEndScale: 0.9
+                particleScale: 3.3
+                particleScaleVariation: 1.5
+                particleEndScale: 2.7
                 velocity: VectorDirection3D {
                     direction: Qt.vector3d(0, 75, -70)
                     directionVariation: Qt.vector3d(22, 30, 30)
@@ -62,10 +63,10 @@ Node {
                 emitRate: Math.min(1, v / 143) * 24
                 lifeSpan: 1000
                 lifeSpanVariation: 350
-                particleScale: 5
-                particleScaleVariation: 2
-                particleEndScale: 11
-                particleEndScaleVariation: 4
+                particleScale: 15
+                particleScaleVariation: 6
+                particleEndScale: 33
+                particleEndScaleVariation: 12
                 particleRotationVariation: Qt.vector3d(0, 0, 180)
                 velocity: VectorDirection3D {
                     direction: Qt.vector3d(0, 16, -35)
@@ -73,5 +74,11 @@ Node {
                 }
             }
         }
+    }
+    // diagnóstico (ver el log de Runik): partículas vivas cada 3 segundos mientras corren
+    Timer {
+        interval: 3000; repeat: true
+        running: p.carrera && p.carrera.estado === "carrera"
+        onTriggered: console.log("[turf] polvo: partículas vivas", sistema.loggingData.particlesUsed, "de", sistema.loggingData.particlesMax)
     }
 }

@@ -11,6 +11,8 @@ Node {
     property var carrera: null
 
     ParticleSystem3D {
+        id: sistema
+        logging: true
         SpriteParticle3D {
             id: humo
             sprite: Texture { source: Qt.resolvedUrl("suelo/polvo.png") }
@@ -44,10 +46,10 @@ Node {
                     emitRate: h.carrera ? h.carrera.frenadas[parent.index] * 26 : 0
                     lifeSpan: 1300
                     lifeSpanVariation: 400
-                    particleScale: 6
-                    particleScaleVariation: 2
-                    particleEndScale: 16
-                    particleEndScaleVariation: 6
+                    particleScale: 18
+                    particleScaleVariation: 6
+                    particleEndScale: 48
+                    particleEndScaleVariation: 18
                     velocity: VectorDirection3D { direction: Qt.vector3d(0, 14, 0); directionVariation: Qt.vector3d(14, 6, 14) }
                 }
                 // chispas: del costado que pisa el piano
@@ -58,9 +60,9 @@ Node {
                     emitRate: h.carrera ? h.carrera.chispas[parent.index] * 32 : 0
                     lifeSpan: 380
                     lifeSpanVariation: 150
-                    particleScale: 0.7
-                    particleScaleVariation: 0.3
-                    particleEndScale: 0.3
+                    particleScale: 2.1
+                    particleScaleVariation: 0.9
+                    particleEndScale: 0.9
                     velocity: VectorDirection3D {
                         direction: parent.q ? Qt.vector3d(-parent.q.tx * 120, 70, -parent.q.tz * 120) : Qt.vector3d(0, 70, 0)
                         directionVariation: Qt.vector3d(50, 40, 50)
@@ -68,5 +70,10 @@ Node {
                 }
             }
         }
+    }
+    Timer {
+        interval: 3000; repeat: true
+        running: h.carrera && h.carrera.estado === "carrera"
+        onTriggered: console.log("[turf] humo: partículas vivas", sistema.loggingData.particlesUsed, "de", sistema.loggingData.particlesMax)
     }
 }

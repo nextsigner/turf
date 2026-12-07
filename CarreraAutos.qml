@@ -1148,7 +1148,8 @@ Item {
         Loader3D {
             active: r.ajustes ? r.ajustes.particulas : true
             source: Qt.resolvedUrl("HumoAutos.qml")
-            onLoaded: item.carrera = r
+            onLoaded: { item.carrera = r; console.log("[turf] partículas cargadas (HumoAutos.qml)") }
+            onStatusChanged: if (status === Loader3D.Error) console.log("[turf] no se pudieron cargar las partículas (HumoAutos.qml): ¿Runik sin QtQuick3D.Particles3D?")
         }
         // los 5 autos de esta carrera
         Repeater3D {
