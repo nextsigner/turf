@@ -86,6 +86,7 @@ Window {
         property bool particulas: true
         property bool musica: true
         property bool voz: true
+        property bool fps: false         // contador de cuadros por segundo arriba a la izquierda
         property bool cargados: false
         function archivo() { try { return unik.getPath(4) + "/turf_ajustes.json" } catch (e) { return "" } }
         function cargar() {
@@ -97,19 +98,21 @@ Window {
                     if (d.particulas !== undefined) particulas = d.particulas
                     if (d.musica !== undefined) musica = d.musica
                     if (d.voz !== undefined) voz = d.voz
+                    if (d.fps !== undefined) fps = d.fps
                 }
             } catch (e) {}
             cargados = true
         }
         function guardar() {
             if (!cargados) return
-            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, sombras: sombras, particulas: particulas, musica: musica, voz: voz })) } catch (e) {}
+            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, sombras: sombras, particulas: particulas, musica: musica, voz: voz, fps: fps })) } catch (e) {}
         }
         onCalidadChanged: guardar()
         onSombrasChanged: guardar()
         onParticulasChanged: guardar()
         onMusicaChanged: guardar()
         onVozChanged: guardar()
+        onFpsChanged: guardar()
         Component.onCompleted: cargar()
     }
     property bool verAjustes: false
@@ -135,6 +138,48 @@ Window {
         Accessible.role: Accessible.Button
         Accessible.name: w.verAjustes ? "Cerrar ajustes" : "Ajustes"
         Accessible.onPressAction: w.verAjustes = !w.verAjustes
+    }
+
+    // contador de FPS (se prende en Ajustes › Mostrar FPS): cuadros del último segundo y el
+    // peor momento de ese segundo (el cuadro más lento, pasado a FPS), para ver los bajones
+    Rectangle {
+        id: cuadroFps
+        z: 800
+        visible: ajustes.fps && w.errorCarga === "" && !w.verLog
+        property int fps: 0
+        property int minimo: 0
+        property int cuadros: 0
+        property real acumulado: 0
+        property real peor: 0
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.topMargin: contenedor.SafeArea.margins.top + w.fs * 0.3
+        anchors.leftMargin: contenedor.SafeArea.margins.left + w.fs * 0.3
+        width: txFps.implicitWidth + w.fs; height: txFps.implicitHeight + w.fs * 0.5
+        radius: w.fs * 0.4
+        color: "black"; border.color: "white"; border.width: 2
+        Text {
+            id: txFps
+            anchors.centerIn: parent
+            text: cuadroFps.fps + " FPS  ·  mín " + cuadroFps.minimo
+            color: "white"; font.bold: true; font.pixelSize: w.fs * 1.1
+        }
+        FrameAnimation {
+            running: cuadroFps.visible
+            onRunningChanged: { cuadroFps.cuadros = 0; cuadroFps.acumulado = 0; cuadroFps.peor = 0 }
+            onTriggered: {
+                cuadroFps.cuadros++
+                cuadroFps.acumulado += frameTime
+                if (frameTime > cuadroFps.peor) cuadroFps.peor = frameTime
+                if (cuadroFps.acumulado >= 1) {
+                    cuadroFps.fps = Math.round(cuadroFps.cuadros / cuadroFps.acumulado)
+                    cuadroFps.minimo = cuadroFps.peor > 0 ? Math.round(1 / cuadroFps.peor) : 0
+                    cuadroFps.cuadros = 0; cuadroFps.acumulado = 0; cuadroFps.peor = 0
+                }
+            }
+        }
+        Accessible.role: Accessible.StaticText
+        Accessible.name: cuadroFps.fps + " cuadros por segundo"
     }
 
     // menú de ajustes
@@ -172,6 +217,7 @@ Window {
                     FilaAjuste { titulo: "Partículas"; opciones: ["Sí", "No"]; elegida: ajustes.particulas ? 0 : 1; onElegir: (i) => ajustes.particulas = (i === 0) }
                     FilaAjuste { titulo: "Música"; opciones: ["Sí", "No"]; elegida: ajustes.musica ? 0 : 1; onElegir: (i) => ajustes.musica = (i === 0) }
                     FilaAjuste { titulo: "Voz"; opciones: ["Sí", "No"]; elegida: ajustes.voz ? 0 : 1; onElegir: (i) => ajustes.voz = (i === 0) }
+                    FilaAjuste { titulo: "Mostrar FPS"; opciones: ["Sí", "No"]; elegida: ajustes.fps ? 0 : 1; onElegir: (i) => ajustes.fps = (i === 0) }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
                         text: "Alta: resolución completa (más nítido). Media: 80 %. Baja: 65 %, sin suavizado de bordes, sombras más simples y sin árboles del fondo (más fluido)."
