@@ -110,10 +110,9 @@ Node {
 
     Model { source: Qt.resolvedUrl("auto/" + a.modelo + "/carroceria.mesh"); materials: [pintura] }
 
-    // carteles con el número: en las dos puertas y en el techo
+    // carteles con el número: en las dos puertas
     Model { source: "#Rectangle"; x: a.m.puerta; y: a.m.puertaY; z: -2; eulerRotation.y: 90; scale: Qt.vector3d(0.11, 0.11, 1); materials: [cartel] }
     Model { source: "#Rectangle"; x: -a.m.puerta; y: a.m.puertaY; z: -2; eulerRotation.y: -90; scale: Qt.vector3d(0.11, 0.11, 1); materials: [cartel] }
-    Model { source: "#Rectangle"; y: a.m.techo; z: -6; eulerRotation.x: -90; eulerRotation.z: 180; scale: Qt.vector3d(0.15, 0.15, 1); materials: [cartel] }
 
     // 4 ruedas: cada malla está centrada en su eje y gira sobre él
     Repeater3D {

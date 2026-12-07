@@ -153,7 +153,10 @@ def luces_de(base, UV, F, faro, luz):
     o = cv2.GaussianBlur(optica.astype(np.float64), (5, 5), 0)[..., None]
     t = cv2.GaussianBlur(trasera.astype(np.float64), (5, 5), 0)[..., None]
     calido = np.array([1.0, 0.93, 0.78])
-    out = o * (0.55 * calido + 0.45 * a * calido) + t * np.clip(a * 1.4, 0, 1)
+    # atrás: siempre rojo (algún modelo trae una luz ámbar y la otra roja: así quedan iguales)
+    rojo_luz = np.array([1.0, 0.12, 0.08])
+    brillo_t = np.clip(a.max(2, keepdims=True) * 1.3, 0.55, 1)
+    out = o * (0.55 * calido + 0.45 * a * calido) + t * rojo_luz * brillo_t
     return (np.clip(out, 0, 1) * 255).astype(np.uint8)
 
 
