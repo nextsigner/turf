@@ -35,7 +35,11 @@ Window {
 
     function archivo() { return juego === "autos" ? "CarreraAutos.qml" : "CarreraCaballos.qml" }
 
-    function elegir(j) { juego = j; cargar() }
+    function elegir(j) { verSubAutos = false; juego = j; cargar() }
+    // submenú de autos: pista y cielo (-1 = aleatorio en cada carrera); quedan elegidos hasta salir
+    property bool verSubAutos: false
+    property int pistaAutos: -1
+    property int cieloAutos: -1
 
     function cargar() {
         errorCarga = ""
@@ -55,7 +59,9 @@ Window {
             errorCarga = archivo() + " no quedó lista (estado " + c.status + ")"
             return
         }
-        let o = c.createObject(contenedor, { fs: Qt.binding(function() { return w.fs }), wa: wa, ajustes: ajustes })
+        let props = { fs: Qt.binding(function() { return w.fs }), wa: wa, ajustes: ajustes }
+        if (juego === "autos") { props.pistaFija = pistaAutos; props.cieloFijo = cieloAutos }
+        let o = c.createObject(contenedor, props)
         if (!o) {
             errorCarga = "Error al crear " + archivo() + ":\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes()
             return
@@ -231,7 +237,7 @@ Window {
 
     // ---------- Menú: ¿qué carrera? ----------
     Rectangle {
-        visible: w.juego === "" && w.errorCarga === ""
+        visible: w.juego === "" && w.errorCarga === "" && !w.verSubAutos
         anchors.fill: parent
         color: "black"
         Column {
@@ -257,8 +263,50 @@ Window {
                 Accessible.name: text
             }
             Opcion { texto: "🐎  Carrera de caballos"; detalle: "Pista recta de 1700 m"; onClick: w.elegir("caballos") }
-            Opcion { texto: "🏎  Carrera de autos"; detalle: "Circuito tipo Gálvez, 2 vueltas"; onClick: w.elegir("autos") }
+            Opcion { texto: "🏎  Carrera de autos"; detalle: "3 circuitos: Gálvez, óvalo y recta · día, atardecer, noche o nublado"; onClick: w.verSubAutos = true }
             Opcion { texto: "Salir"; onClick: Qt.quit() }
+        }
+    }
+
+    // ---------- Submenú de autos: pista (1ª fila) y cielo (2ª fila), cada uno con Aleatorio ----------
+    Rectangle {
+        visible: w.juego === "" && w.errorCarga === "" && w.verSubAutos
+        anchors.fill: parent
+        color: "black"
+        Flickable {
+            anchors.fill: parent
+            anchors.topMargin: contenedor.SafeArea.margins.top + w.fs
+            anchors.bottomMargin: contenedor.SafeArea.margins.bottom + w.fs
+            contentWidth: width; contentHeight: colSub.implicitHeight; clip: true
+            Column {
+                id: colSub
+                x: (parent.width - width) / 2
+                width: Math.min(w.width - w.fs * 2, w.fs * 30)
+                spacing: w.fs * 1.2
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "🏎  Carrera de autos"
+                    color: "white"; font.bold: true; font.pixelSize: w.fs * 1.8
+                    Accessible.role: Accessible.Heading; Accessible.name: "Carrera de autos"
+                }
+                FilaEleccion {
+                    titulo: "Pista"
+                    opciones: ["🎲 Aleatoria", "Gálvez", "Óvalo", "Recta"]
+                    detalles: ["Una distinta en cada carrera", "Autódromo Gálvez, 2 vueltas", "Óvalo, 2 vueltas", "Recta, una sola pasada"]
+                    elegida: w.pistaAutos + 1
+                    onElegir: (i) => w.pistaAutos = i - 1
+                }
+                FilaEleccion {
+                    titulo: "Cielo"
+                    opciones: ["🎲 Aleatorio", "Día", "Atardecer", "Noche", "Nublado"]
+                    detalles: ["Uno distinto en cada carrera", "", "", "", ""]
+                    elegida: w.cieloAutos + 1
+                    onElegir: (i) => w.cieloAutos = i - 1
+                }
+                Opcion { texto: "▶  Jugar"; onClick: w.elegir("autos") }
+                Opcion { texto: "Volver"; onClick: w.verSubAutos = false }
+            }
         }
     }
 
@@ -337,6 +385,53 @@ Window {
                         Accessible.role: Accessible.StaticText; Accessible.name: text
                     }
                     Opcion { texto: "Salir"; onClick: Qt.quit() }
+                }
+            }
+        }
+    }
+
+    // una fila del submenú: título arriba y botones grandes que bajan de renglón si no entran (el elegido, amarillo)
+    component FilaEleccion: Column {
+        id: fe
+        property string titulo: ""
+        property var opciones: []
+        property var detalles: []
+        property int elegida: 0
+        signal elegir(int i)
+        width: parent ? parent.width : 300
+        spacing: w.fs * 0.5
+        Text {
+            text: fe.titulo
+            color: "#ffd040"; font.bold: true; font.pixelSize: w.fs * 1.3
+            Accessible.role: Accessible.Heading; Accessible.name: fe.titulo
+        }
+        Flow {
+            width: parent.width
+            spacing: w.fs * 0.5
+            Repeater {
+                model: fe.opciones
+                delegate: Rectangle {
+                    required property int index
+                    required property string modelData
+                    readonly property bool sel: index === fe.elegida
+                    width: txE.implicitWidth + w.fs * 1.6; height: w.fs * 3
+                    radius: w.fs * 0.5
+                    color: sel ? "#ffd040" : (maE.pressed ? "#303030" : "black")
+                    border.color: "white"; border.width: 3
+                    Text {
+                        id: txE
+                        anchors.centerIn: parent
+                        text: modelData
+                        color: parent.sel ? "black" : "white"
+                        font.bold: true; font.pixelSize: w.fs * 1.2
+                        Accessible.ignored: true
+                    }
+                    MouseArea { id: maE; anchors.fill: parent; onClicked: fe.elegir(index) }
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.checkable: true
+                    Accessible.checked: sel
+                    Accessible.name: fe.titulo + ": " + modelData + (fe.detalles[index] ? ". " + fe.detalles[index] : "") + (sel ? ", elegida" : "")
+                    Accessible.onPressAction: fe.elegir(index)
                 }
             }
         }

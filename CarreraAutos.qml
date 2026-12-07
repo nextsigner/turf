@@ -31,6 +31,9 @@ Item {
     // circuito de esta carrera (sale uno al azar en cada carrera, ver herramientas/circuito.py):
     // 0 Gálvez y 1 óvalo, a 2 vueltas; 2 la recta, abierta, de una sola pasada (unos 30 s)
     property int nPista: 0
+    // elegidos en el submenú de main.qml (-1 = al azar en cada carrera)
+    property int pistaFija: -1
+    property int cieloFijo: -1
     readonly property var circ: Circuitos.pistas[nPista]
     readonly property int vueltas: circ.vueltas
     readonly property real largoVuelta: circ.largo            // una vuelta (en la recta: hasta la llegada)
@@ -64,8 +67,9 @@ Item {
         let a = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         for (let i = a.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); let t = a[i]; a[i] = a[j]; a[j] = t }
         enCarrera = a.slice(0, 5)
-        cielo = Math.floor(Math.random() * 4)       // día, atardecer, noche o nublado, al azar
-        nPista = Math.floor(Math.random() * Circuitos.pistas.length)   // circuito al azar
+        // día, atardecer, noche o nublado, y el circuito: los elegidos en el menú, o al azar
+        cielo = cieloFijo >= 0 ? cieloFijo : Math.floor(Math.random() * 4)
+        nPista = pistaFija >= 0 ? pistaFija : Math.floor(Math.random() * Circuitos.pistas.length)
     }
 
     property string estado: "eligiendo"         // eligiendo, cuenta, carrera, fin
