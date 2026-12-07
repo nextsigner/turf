@@ -5,6 +5,9 @@
 #   sonidos/corte1.wav .. corte5.wav   el mismo motor "al corte" (wantatatata) para el semáforo:
 #                                      cada uno rebota contra el limitador a otro ritmo
 #   sonidos/gomas.wav                  chirrido de neumáticos patinando, en loop
+#   sonidos/petardo1..3.wav            petardeos del escape (al rebajar)
+#   sonidos/rodadura.wav               rodadura de las gomas, viento y silbido de la caja, en loop
+#                                      (el juego lo acelera según la velocidad del auto más cercano)
 # Uso, desde la raíz del repo:  python3 herramientas/motores.py
 #
 # Cada motor: explosiones de los cilindros (un pulso por explosión, con frecuencia según las
@@ -158,6 +161,35 @@ def corte(rpm, cil, resonancias, desparejo, aspereza, silbido, rebotes, segundos
     return y
 
 
+def petardo(pops):
+    """Unos petardeos del escape: golpes secos con un 'bum' grave, separados 35-110 ms."""
+    n = int(0.6 * SR); y = np.zeros(n); pos = int(0.01 * SR)
+    for k in range(pops):
+        largo = int(rng.uniform(0.012, 0.03) * SR)
+        t = np.arange(largo) / SR
+        golpe = rng.standard_normal(largo) * np.exp(-t / rng.uniform(0.004, 0.009))
+        bum = np.sin(2 * np.pi * rng.uniform(70, 110) * t) * np.exp(-t / 0.012) * 1.5
+        g = rng.uniform(0.5, 1.0)
+        if pos + largo < n: y[pos:pos + largo] += g * (filtro(golpe, [200, 6000], 'band') + bum)
+        pos += int(rng.uniform(0.035, 0.11) * SR)
+    y = np.tanh(resonar(y, 160, 3, 1.0) + y * 0.8)
+    return y[:min(n, pos + int(0.05 * SR))]
+
+
+def rodadura(segundos=3.0):
+    """Rumor de las gomas en el asfalto (grave), viento (agudo suave) y silbido de la caja (tono)."""
+    n = int(segundos * SR); t = np.arange(3 * n) / SR
+    ruido = rng.standard_normal(3 * n)
+    rumor = filtro(ruido, 600, 'low', 3); rumor /= np.abs(rumor).max()
+    viento = filtro(rng.standard_normal(3 * n), [1500, 6000], 'band'); viento /= np.abs(viento).max()
+    mod = 0.8 + 0.2 * np.sin(2 * np.pi * 0.7 * t) * np.sin(2 * np.pi * 0.23 * t)
+    silbido = np.sin(2 * np.pi * np.cumsum(900 * (1 + 0.004 * np.sin(2 * np.pi * 1.3 * t))) / SR)
+    y = rumor * 1.0 + viento * 0.35 * mod + silbido * 0.12
+    c = int(0.1 * SR); seg = y[n:2 * n + c]; y = seg[:n].copy()
+    y[:c] = seg[:c] * np.linspace(0, 1, c) + seg[n:n + c] * np.linspace(1, 0, c)
+    return y
+
+
 if __name__ == '__main__':
     # vueltas de grabación (el juego usa 0,72 de las vueltas máximas = playbackRate 1), cilindros,
     # resonancias del escape, desparejo entre cilindros, aspereza, turbo
@@ -177,3 +209,6 @@ if __name__ == '__main__':
         rpm, cil, res, desp, asp, sil = m
         guardar(f'sonidos/corte{i}.wav', corte(rpm * 1.3, cil, res, desp, asp, sil, rb)); print('corte', i)
     guardar('sonidos/gomas.wav', gomas()); print('gomas')
+    for i, pops in enumerate((3, 4, 2), 1):
+        guardar(f'sonidos/petardo{i}.wav', petardo(pops)); print('petardo', i)
+    guardar('sonidos/rodadura.wav', rodadura()); print('rodadura')

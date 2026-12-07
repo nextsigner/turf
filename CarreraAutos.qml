@@ -371,6 +371,7 @@ Item {
         camLargada = n; camLargadaK = n > 0 ? 1 : 0
         camSuave = null                              // de golpe, sin transición
         aplicarCamara()
+        camPrevX = camX; camPrevZ = camZ             // (que el salto de cámara no cuente para el Doppler)
     }
 
     // antes de largar, si cambia el tamaño (se gira el celular), la cámara se acomoda
@@ -521,11 +522,11 @@ Item {
         }
         function play() {
             todos(limitadores, m => m.stop()); todos(motores, m => m.play())
-            gomas.play(); desfasar.restart()
+            gomas.play(); rodadura.play(); desfasar.restart()
         }
         function stop() {
             todos(limitadores, m => m.stop()); todos(motores, m => m.stop())
-            gomas.stop()
+            gomas.stop(); rodadura.stop()
         }
     }
     // vista libre (antes de largar): de vez en cuando un auto al azar pega un corte, de a uno
@@ -587,6 +588,28 @@ Item {
         id: desfasar; interval: 120
         onTriggered: { for (let i = 0; i < 5; i++) { let m = motores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
     }
+    // ---------- Manejo: frenadas antes de las curvas, aceleración por marcha y rebufo ----------
+    // fvAct: el factor de velocidad que lleva de verdad cada auto. Frena ANTES de una curva (mira
+    // hacia adelante: a qué velocidad puede ir para llegar frenando a la de la curva) y al salir
+    // acelera de a poco, más fuerte en marchas bajas. Detrás de otro auto (rebufo) va un poco más rápido.
+    readonly property real aFreno: 330               // unidades/s² (unos 14 m/s²)
+    readonly property real aAcel: 210                // en 1ª; baja con cada marcha
+    property var fvAct: [1, 1, 1, 1, 1]
+    function fvPermitido(x) {
+        let vb = velBase * kVel, best = factorVel(x)
+        for (let k = 1; k <= 12; k++) {
+            let d = k * 130, f = factorVel(x + d)
+            if (f >= best) continue
+            best = Math.min(best, Math.sqrt(f * f + 2 * aFreno * d / (vb * vb)))
+        }
+        return best
+    }
+    function rebufo(i, s, d) {
+        let a = adelante(i, s, d)
+        if (a.k < 0 || a.gap > largoAuto * 4.5) return 1
+        return 1 + 0.035 * (1 - Math.max(0, a.gap - distSegura) / (largoAuto * 4.5 - distSegura))
+    }
+
     // ---------- Marchas y vueltas de cada motor ----------
     // Carriles 0, 2, 4 con 6 marchas; 1 y 3 con 5. La marcha sale de lo recorrido: la 1ª corta y
     // cada una más larga, y la última ocupa el 35 % final de la aceleración (en la recta, el 35 %
@@ -631,7 +654,7 @@ Item {
             }
         }
         // curvas: cuanto menos velocidad permite la pista, más marchas abajo
-        let caida = Math.max(0, Math.min(3.6, (1.35 - factorVel(s)) / 1.35 * 5.2))
+        let caida = Math.max(0, Math.min(3.6, (1.35 - fvAct[i]) / 1.35 * 5.2))
         return Math.max(1, Math.min(N + 0.999, G - caida))
     }
     function actualizarMotores(s, dt) {
@@ -639,7 +662,8 @@ Item {
         for (let i = 0; i < 5; i++) {
             let G = llego[i] ? Math.max(1, mc[i] - 0.5) : marchaIdeal(i, s[i])
             let m = Math.floor(G), u = G - m
-            if (m > mc[i]) ct[i] = 0.14                      // sube: corte de un instante
+            if (m > mc[i]) { ct[i] = 0.14; if (Math.random() < 0.25) petardear(i, 0.5) }   // sube: corte (y a veces un petardo)
+            if (m < mc[i] && Math.random() < 0.7) petardear(i, 1)                          // rebaja: petardeo
             mc[i] = m
             ct[i] = Math.max(0, ct[i] - dt)
             // 1ª desde el ralentí; las demás arrancan donde cae al cambiar (0,62)
@@ -650,12 +674,73 @@ Item {
             rp[i] += (obj - rp[i]) * Math.min(1, dt * (obj < rp[i] ? 16 : 7))
         }
         rpms = rp; marchas = mc; cortes = ct
+        // Doppler: el que se acerca a la cámara suena más agudo y el que se aleja más grave
+        let dp = doppler.slice(), cvx = (camX - camPrevX) / Math.max(dt, 1e-3), cvz = (camZ - camPrevZ) / Math.max(dt, 1e-3)
+        camPrevX = camX; camPrevZ = camZ
+        let cerca = -1, dmin = 1e9
+        for (let i = 0; i < 5; i++) {
+            let q = qs.length === 5 ? qs[i] : posAuto(i, s[i])
+            let vel = vs[i] * kVel * fvAct[i] * factorAcel(s[i]) * escalaTiempo
+            let rx = q.x - camX, rz = q.z - camZ, dd = Math.max(1, Math.hypot(rx, rz))
+            // velocidad con que se aleja (+) o se acerca (-) de la cámara
+            let vr = ((q.tx * vel - cvx) * rx + (q.tz * vel - cvz) * rz) / dd
+            let f = Math.max(0.8, Math.min(1.25, velSonido / (velSonido + vr)))
+            dp[i] += (f - dp[i]) * Math.min(1, dt * 6)
+            if (dd < dmin) { dmin = dd; cerca = i }
+        }
+        doppler = dp
+        // rodadura, viento y silbido de la caja del auto más cercano
+        if (cerca >= 0) {
+            let vel = vs[cerca] * kVel * fvAct[cerca] * factorAcel(s[cerca]) * escalaTiempo
+            rodaduraVel = vel / (velBase * 1.6); rodaduraCerca = Math.max(0, Math.min(1, 1 - dmin / 1500)); rodaduraDop = dp[cerca]
+        }
+    }
+    readonly property real velSonido: 8130           // 343 m/s en unidades del juego
+    property var doppler: [1, 1, 1, 1, 1]
+    property real camPrevX: 0
+    property real camPrevZ: 0
+    property real rodaduraVel: 0
+    property real rodaduraCerca: 0
+    property real rodaduraDop: 1
+    // petardeos del escape (al rebajar y a veces al subir): 3 reproductores que se van turnando
+    property int petardoSig: 0
+    function petardear(i, fuerza) {
+        if (qs.length !== 5) return
+        let q = qs[i], d = Math.hypot(q.x - camX, q.z - camZ)
+        let vol = fuerza * Math.max(0, Math.min(1, 1 - d / 1600))
+        if (vol < 0.05) return
+        let p = petardos.objectAt(petardoSig); petardoSig = (petardoSig + 1) % 3
+        if (!p) return
+        p.vol = vol; p.playbackRate = 0.85 + 0.3 * Math.random(); p.stop(); p.play()
+    }
+    Instantiator {
+        id: petardos
+        model: 3
+        delegate: MediaPlayer {
+            id: pet
+            property real vol: 0
+            required property int index
+            source: Qt.resolvedUrl("sonidos/petardo" + (index + 1) + ".wav")
+            pitchCompensation: false
+            audioOutput: AudioOutput { device: salida.device; volume: 0.9 * pet.vol }
+        }
+    }
+    MediaPlayer {
+        id: rodadura
+        source: Qt.resolvedUrl("sonidos/rodadura.wav")
+        loops: MediaPlayer.Infinite
+        pitchCompensation: false
+        playbackRate: Math.round(Math.max(0.5, Math.min(1.8, (0.55 + 0.9 * r.rodaduraVel) * r.rodaduraDop)) * 50) / 50
+        audioOutput: AudioOutput {
+            device: salida.device
+            volume: r.estado === "carrera" || r.estado === "fin" ? Math.min(0.8, 0.9 * r.rodaduraVel * r.rodaduraVel * (0.25 + 0.75 * r.rodaduraCerca)) : 0
+        }
     }
     // el playbackRate cambia de a saltitos (cada 80 ms), no en cada cuadro
     Timer {
         interval: 80; repeat: true
         running: r.vistaLibre || r.estado === "cuenta" || r.estado === "carrera" || r.estado === "fin"
-        onTriggered: r.rates = r.rpms.map(x => Math.round(Math.max(0.4, Math.min(1.6, x / 0.72)) * 50) / 50)
+        onTriggered: r.rates = r.rpms.map((x, i) => Math.round(Math.max(0.4, Math.min(1.8, x / 0.72 * r.doppler[i])) * 50) / 50)
     }
     readonly property real frenadaMax: Math.max.apply(null, frenadas)
     MediaPlayer {
@@ -946,6 +1031,7 @@ Item {
         largadaCambiar(1)
         estado = "cuenta"
         rpms = [0.3, 0.3, 0.3, 0.3, 0.3]; marchas = [1, 1, 1, 1, 1]; cortes = [0, 0, 0, 0, 0]
+        fvAct = [0, 1, 2, 3, 4].map(() => factorVel(0)); doppler = [1, 1, 1, 1, 1]; camPrevX = camX; camPrevZ = camZ
         motor.limitar()                                 // en la grilla: al corte
         decir("3", true)
         luces = 1; apagarSemaforo.stop(); pitar(pitidoRojo)
@@ -988,7 +1074,7 @@ Item {
             kVel += (kObj - kVel) * Math.min(1, dt * 2)
         }
         let o = orden
-        let s0 = s.slice()
+        let s0 = s.slice(), fva = fvAct.slice()
         for (let i = 0; i < 5; i++) {
             let meta
             if (!llego[i]) {
@@ -1005,7 +1091,11 @@ Item {
             v[i] += (meta - v[i]) * Math.min(1, dt * (meta === 0 ? 0.8 : 1.2))
             // en las curvas va más despacio y en las rectas más rápido (circuito.js: FV)
             // y por adentro de la curva gana terreno (factorLinea)
-            s[i] += v[i] * kVel * factorVel(s[i]) * factorLinea(s[i], desvios[i]) * factorAcel(s[i]) * dt
+            // frena antes de las curvas y acelera de a poco al salir (más en marchas bajas)
+            let permitido = fvPermitido(s[i])
+            let sube = aAcel * (1.25 - 0.13 * marchas[i]) / (velBase * kVel)
+            fva[i] = Math.min(permitido, fva[i] + Math.max(0.02, sube) * dt)
+            s[i] += v[i] * kVel * fva[i] * factorLinea(s[i], desvios[i]) * factorAcel(s[i]) * rebufo(i, s0, desvios) * dt
         }
         // nadie pisa al de adelante en su franja: del primero al último, cada uno queda detrás
         let d = desvios.slice(), c = carrilObj.slice(), lv = latVel.slice(), pc = proxCambio.slice()
@@ -1078,7 +1168,7 @@ Item {
             // sin pasarse del carril
             if ((obj - antesD) * (obj - d[i]) <= 0 || (Math.abs(obj - d[i]) < 0.5 && Math.abs(lv[i]) < 3)) { d[i] = obj; lv[i] = 0 }
         }
-        desvios = d; carrilObj = c; latVel = lv; proxCambio = pc
+        desvios = d; carrilObj = c; latVel = lv; proxCambio = pc; fvAct = fva
         // humo al frenar fuerte (cuando la velocidad que permite la pista baja mucho adelante)
         // y chispas al ir por el carril de afuera o de adentro en una curva (pisa el piano)
         let fr = [], ch = []
