@@ -790,9 +790,15 @@ Item {
         // y chispas al ir por el carril de afuera o de adentro en una curva (pisa el piano)
         let fr = [], ch = []
         for (let i = 0; i < 5; i++) {
-            let baja = factorVel(s[i]) - factorVel(s[i] + 140)
-            fr.push(orden.length < 5 ? Math.max(0, Math.min(1, (baja - 0.2) * 5)) * Math.min(1, v[i] / velBase) : 0)
-            ch.push(Math.abs(d[i]) >= 95 && Math.abs(curva(s[i])) > 1 / 280 && v[i] > velBase * 0.4 ? 1 : 0)
+            // frenada: cuánto baja la velocidad que permite la pista en los próximos 260
+            // (antes era con 140 y desde 0,2: casi nunca pasaba y casi no salía humo)
+            let baja = factorVel(s[i]) - factorVel(s[i] + 260)
+            let f = orden.length < 5 ? Math.max(0, Math.min(1, (baja - 0.06) * 4)) * Math.min(1, v[i] / velBase) : 0
+            // largada: patinan las gomas el primer segundo y medio
+            if (tCarrera < 1.5) f = Math.max(f, 1 - tCarrera / 1.5)
+            fr.push(f)
+            // chispas: por el carril de afuera o de adentro (pisa el piano) en cualquier curva
+            ch.push(Math.abs(d[i]) >= 95 && Math.abs(curva(s[i])) > 1 / 1300 && v[i] > velBase * 0.4 ? 1 : 0)
         }
         frenadas = fr; chispas = ch
         for (let i = 0; i < 5; i++) {
