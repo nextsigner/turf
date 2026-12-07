@@ -83,6 +83,8 @@ Window {
     }
 
     WhatsApp { id: wa }
+    // al cerrar turf, la pantalla vuelve a su frecuencia normal para las otras apps de Runik
+    Component.onDestruction: { try { if (typeof dispositivo !== "undefined" && dispositivo.limitarFps) dispositivo.limitarFps(0) } catch (e) {} }
 
     // ---------- Ajustes (engranaje arriba a la derecha); quedan guardados en el celular ----------
     QtObject {
@@ -93,6 +95,7 @@ Window {
         property bool musica: true
         property bool voz: true
         property bool fps: false         // contador de cuadros por segundo arriba a la izquierda
+        property bool limite60: true     // pedirle a Runik la pantalla a 60 Hz (cuadros más parejos)
         property bool cargados: false
         function archivo() { try { return unik.getPath(4) + "/turf_ajustes.json" } catch (e) { return "" } }
         function cargar() {
@@ -105,13 +108,15 @@ Window {
                     if (d.musica !== undefined) musica = d.musica
                     if (d.voz !== undefined) voz = d.voz
                     if (d.fps !== undefined) fps = d.fps
+                    if (d.limite60 !== undefined) limite60 = d.limite60
                 }
             } catch (e) {}
             cargados = true
+            aplicarLimite()
         }
         function guardar() {
             if (!cargados) return
-            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, sombras: sombras, particulas: particulas, musica: musica, voz: voz, fps: fps })) } catch (e) {}
+            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, sombras: sombras, particulas: particulas, musica: musica, voz: voz, fps: fps, limite60: limite60 })) } catch (e) {}
         }
         onCalidadChanged: guardar()
         onSombrasChanged: guardar()
@@ -119,6 +124,11 @@ Window {
         onMusicaChanged: guardar()
         onVozChanged: guardar()
         onFpsChanged: guardar()
+        onLimite60Changed: { guardar(); aplicarLimite() }
+        // dispositivo.limitarFps viene de Runik (desde dic 2026); si esta versión no lo trae, no hace nada
+        function aplicarLimite() {
+            try { if (typeof dispositivo !== "undefined" && dispositivo.limitarFps) dispositivo.limitarFps(limite60 ? 60 : 0) } catch (e) {}
+        }
         Component.onCompleted: cargar()
     }
     property bool verAjustes: false
@@ -223,6 +233,7 @@ Window {
                     FilaAjuste { titulo: "Partículas"; opciones: ["Sí", "No"]; elegida: ajustes.particulas ? 0 : 1; onElegir: (i) => ajustes.particulas = (i === 0) }
                     FilaAjuste { titulo: "Música"; opciones: ["Sí", "No"]; elegida: ajustes.musica ? 0 : 1; onElegir: (i) => ajustes.musica = (i === 0) }
                     FilaAjuste { titulo: "Voz"; opciones: ["Sí", "No"]; elegida: ajustes.voz ? 0 : 1; onElegir: (i) => ajustes.voz = (i === 0) }
+                    FilaAjuste { titulo: "Límite FPS"; opciones: ["60", "Sin límite"]; elegida: ajustes.limite60 ? 0 : 1; onElegir: (i) => ajustes.limite60 = (i === 0) }
                     FilaAjuste { titulo: "Mostrar FPS"; opciones: ["Sí", "No"]; elegida: ajustes.fps ? 0 : 1; onElegir: (i) => ajustes.fps = (i === 0) }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
