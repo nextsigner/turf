@@ -45,19 +45,20 @@ Node {
         cullMode: Material.NoCulling
     }
 
-    // calidad alta: luz baja de verdad. Una SpotLight a la altura de los faros, angosta y muy
-    // brillante, inclinada hacia abajo de modo que el borde de arriba del cono quede apenas debajo
-    // de la horizontal (-2°): ilumina el asfalto hasta unos 17 m adelante y la parte baja de los
-    // autos de adelante, con el corte neto de una luz baja (el borde casi no se difumina).
-    // coneAngle es de borde a borde: 34° => de -2° a -36° bajo la horizontal al inclinarla 19°.
+    // calidad alta: luz baja de verdad. Una SpotLight ancha y muy brillante, metida un poco hacia
+    // atrás en el auto e inclinada hacia abajo, de modo que el borde de arriba del cono quede apenas
+    // debajo de la horizontal (-2°, el corte neto de una luz baja). Por ser ancha y salir de más atrás,
+    // en la trompa ya ilumina todo el ancho del auto y la mancha en el asfalto queda casi cuadrada
+    // (unos 17 m de largo por otro tanto de ancho al final).
+    // coneAngle es de borde a borde: 64° => de -2° a -66° bajo la horizontal al inclinarla 34°.
     SpotLight {
         visible: a.luzReal && a.faros > 0.5
-        position: Qt.vector3d(0, a.m.faroY, a.m.punta - 2)
-        eulerRotation: Qt.vector3d(-19, 180, 0)        // la SpotLight mira a -Z: se gira 180° y se baja 19°
+        position: Qt.vector3d(0, a.m.faroY, a.m.punta - 22)
+        eulerRotation: Qt.vector3d(-34, 180, 0)        // la SpotLight mira a -Z: se gira 180° y se baja 34°
         color: "#fff4dc"
         brightness: 7 * a.faros
-        coneAngle: 34
-        innerConeAngle: 29                              // corte neto: solo se difuminan los últimos grados
+        coneAngle: 64
+        innerConeAngle: 56                              // corte neto: solo se difuminan los últimos grados
         constantFade: 1
         linearFade: 0
         quadraticFade: 0
