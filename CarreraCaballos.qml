@@ -123,12 +123,6 @@ Item {
     property bool camaraMeta: false              // últimos 2 s: cámara horizontal en la meta
     property real camK: 0                        // 0 = sigue al grupo, 1 = en la meta
     property real camFoco: 0                     // 0 = como estaba, 1 = enfocando al ganador (al terminar)
-    // vista desde arriba: una sola vez, a los 10 s de carrera, durante 3 s
-    // (ojo: no llamarlas "arriba", que es el id del texto de arriba)
-    property bool vistaAlta: false
-    property bool vistaAltaHecha: false
-    property real vistaAltaT: 0
-    property real camAlta: 0
     property bool musicaOn: true
     readonly property var canciones: ["musica/galope.ogg", "musica/cabalgata.ogg", "musica/persecucion.ogg", "musica/fanfarria.ogg"]
     property int cancion: 0
@@ -238,6 +232,7 @@ Item {
         encuestaNumero = ""; encuestaFichas = ""
         let corren = enCarrera.slice().sort((a, b) => a - b).map(k => k + " " + nombreDe(k))
         let n = numeroCarrera
+        wa.nuevaRonda()          // borra del grupo las encuestas de la carrera anterior
         wa.encuesta("Carrera " + n + " · ¿A qué caballo apostás?", corren, function(id) { if (r.numeroCarrera === n) r.encuestaNumero = id })
         wa.encuesta("Carrera " + n + " · ¿Cuántas fichas?", opcionesFichas, function(id) { if (r.numeroCarrera === n) r.encuestaFichas = id })
     }
@@ -381,7 +376,7 @@ Item {
         llego = [false, false, false, false, false]
         ranking = ""
         metrosFaltan = largo * metrosPorUnidad
-        camZ = 0; camDist = camMin; vistaAlta = false; vistaAltaHecha = false; vistaAltaT = 0; camAlta = 0
+        camZ = 0; camDist = camMin;
         camaraMeta = false; camK = 0; camFoco = 0
         tCarrera = 0; kVel = 1; escalaTiempo = 1; tGanador = -1
         estado = "eligiendo"
@@ -512,10 +507,6 @@ Item {
             if ((largo - (z[li] + 50)) / Math.max(v[li] * kVel, 1) < 2) camaraMeta = true
         }
         camK += ((camaraMeta ? 1 : 0) - camK) * Math.min(1, dtReal * 5)
-        // vista desde arriba a mitad de carrera (una sola vez)
-        if (!vistaAltaHecha && tCarrera >= 10 && !camaraMeta) { vistaAlta = true; vistaAltaHecha = true; vistaAltaT = 0 }
-        if (vistaAlta) { vistaAltaT += dtReal; if (vistaAltaT > 3 || camaraMeta) vistaAlta = false }
-        camAlta += ((vistaAlta ? 1 : 0) - camAlta) * Math.min(1, dtReal * 1.8)
 
         // fin: todos llegaron y frenaron bastante
         if (orden.length === 5 && Math.max.apply(null, v) < 25) estado = "fin"
@@ -632,14 +623,10 @@ Item {
             readonly property vector3d foco: Qt.vector3d(r.carril(carrilGanador) - 0.7514 * distFoco,
                                                          35 + 0.4509 * distFoco,
                                                          r.zs[carrilGanador] + 85 + 0.4809 * distFoco)
-            // desde arriba: alto sobre el grupo, mirando casi derecho hacia abajo (corren de izquierda a derecha)
-            readonly property real suave: r.camAlta * r.camAlta * (3 - 2 * r.camAlta)
-            readonly property vector3d desdeArriba: Qt.vector3d(-40, 380 + r.camDist * 1.3, r.camZ + 30)
-            readonly property vector3d base0: seguir.times(1 - r.camK).plus(meta.times(r.camK))
-            readonly property vector3d base: base0.times(1 - suave).plus(desdeArriba.times(suave))
+            readonly property vector3d base: seguir.times(1 - r.camK).plus(meta.times(r.camK))
             position: base.times(1 - r.camFoco).plus(foco.times(r.camFoco))
-            eulerRotation.y: ((-72.9 - 17.1 * r.camK) * (1 - suave) + (-90) * suave) * (1 - r.camFoco) + (-57.4) * r.camFoco
-            eulerRotation.x: ((-36.3 * (1 - r.camK)) * (1 - suave) + (-82) * suave) * (1 - r.camFoco) + (-26.8) * r.camFoco
+            eulerRotation.y: (-72.9 - 17.1 * r.camK) * (1 - r.camFoco) + (-57.4) * r.camFoco
+            eulerRotation.x: (-36.3 * (1 - r.camK)) * (1 - r.camFoco) + (-26.8) * r.camFoco
             fieldOfViewOrientation: r.width < r.height ? PerspectiveCamera.Horizontal : PerspectiveCamera.Vertical
             fieldOfView: r.width < r.height ? 62 : 45
             clipNear: 5
@@ -1018,7 +1005,10 @@ Item {
         }
     }
 
-    // ---------- Tabla fija: jugadores de esta carrera y sus fichas ----------
+    // ---------- Tabla fija: jugadores de esta carrera (filas y columnas, tipo planilla) ----------
+    // Jugador | Fichas (las que le quedan) | Caballo (votado en esta carrera) | Monto (apostado)
+    TextMetrics { id: medida; font.bold: true; font.pixelSize: r.fs }
+    function anchoTexto(t) { medida.text = t; return medida.advanceWidth }
     Rectangle {
         id: tablaJugadores
         z: 20
@@ -1026,25 +1016,26 @@ Item {
         anchors.top: panelArriba.bottom
         anchors.leftMargin: r.fs * 0.4 + r.SafeArea.margins.left
         anchors.topMargin: r.fs * 0.4
-        width: colJug.implicitWidth + r.fs
-        height: colJug.implicitHeight + r.fs * 0.8
-        radius: r.fs * 0.4
-        color: "#e0000000"
+        // anchos de las columnas
+        readonly property real pad: r.fs * 0.4
+        readonly property real c0: Math.max.apply(null, [r.anchoTexto("Jugador")].concat(r.enLinea.map(n => r.anchoTexto(n)))) + pad * 2
+        readonly property real c1: r.anchoTexto("Fichas") + pad * 2
+        readonly property real c2: Math.max(r.anchoTexto("Caballo"), r.fs * 2.6) + pad * 2
+        readonly property real c3: r.anchoTexto("Monto") + pad * 2
+        readonly property real alto: r.fs * 1.7
+        width: colJug.width + 4
+        height: colJug.height + 4
+        color: "#e8000000"
         border.color: "white"; border.width: 2
         Column {
             id: colJug
-            x: r.fs * 0.5; y: r.fs * 0.4
-            spacing: r.fs * 0.2
-            Text {
-                text: "Jugadores · fichas"
-                color: "#ffd040"; font.bold: true; font.pixelSize: r.fs * 0.9
-                Accessible.role: Accessible.Heading; Accessible.name: text
-            }
-            Text {
-                visible: r.enLinea.length === 0
-                text: "Voten en las encuestas\ndel grupo de WhatsApp"
-                color: "white"; font.bold: true; font.pixelSize: r.fs * 0.8
-                Accessible.role: Accessible.StaticText; Accessible.name: text
+            x: 2; y: 2
+            // encabezado
+            Row {
+                Celda { ancho: tablaJugadores.c0; texto: "Jugador"; titulo: true; izquierda: true }
+                Celda { ancho: tablaJugadores.c1; texto: "Fichas"; titulo: true }
+                Celda { ancho: tablaJugadores.c2; texto: "Caballo"; titulo: true }
+                Celda { ancho: tablaJugadores.c3; texto: "Monto"; titulo: true }
             }
             Repeater {
                 model: r.enLinea
@@ -1052,25 +1043,73 @@ Item {
                     required property string modelData
                     readonly property var ap: r.apuestas.find(a => a.nombre === modelData)
                     readonly property int fichas: r.fichasDe(modelData)
-                    readonly property int puesto: ap ? r.posiciones.indexOf(ap.caballo) + 1 : 0
-                    spacing: r.fs * 0.3
-                    Rectangle {
-                        width: r.fs * 0.8; height: width; radius: width / 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: ap ? r.colores[ap.caballo - 1] : "transparent"
-                        border.color: "white"; border.width: 2
+                    readonly property var votado: r.votoNumero[modelData]
+                    readonly property var montoVotado: r.votoMonto[modelData]
+                    Celda {
+                        ancho: tablaJugadores.c0; texto: modelData; izquierda: true
+                        color2: fichas <= 0 ? "#ff6060" : "white"
                     }
-                    Text {
-                        color: fichas <= 0 ? "#ff6060" : "white"; font.bold: true; font.pixelSize: r.fs
-                        text: modelData + "  " + fichas
-                              + (ap ? "  → " + ap.caballo + " (" + ap.monto + ")"
-                                      + ((r.estado === "carrera" || r.estado === "fin") && puesto > 0 ? "  " + puesto + "º" : "")
-                                    : (fichas <= 0 ? "  afuera" : (r.estado === "eligiendo" ? "  falta votar" : "")))
-                        Accessible.role: Accessible.StaticText; Accessible.name: text
+                    Celda {
+                        ancho: tablaJugadores.c1; texto: String(fichas)
+                        color2: fichas <= 0 ? "#ff6060" : "white"
+                    }
+                    Celda {
+                        ancho: tablaJugadores.c2; texto: votado !== undefined ? String(votado) : "—"
+                        punto: votado !== undefined ? r.colores[votado - 1] : ""
+                    }
+                    Celda {
+                        ancho: tablaJugadores.c3
+                        texto: ap ? String(ap.monto) : (montoVotado !== undefined ? (montoVotado === "todo" ? "Todo" : montoVotado) : "—")
+                        color2: ap ? "white" : "#909090"        // gris: votado pero sin apuesta válida
                     }
                 }
             }
+            Rectangle {
+                visible: r.enLinea.length === 0
+                width: tablaJugadores.c0 + tablaJugadores.c1 + tablaJugadores.c2 + tablaJugadores.c3
+                height: tablaJugadores.alto
+                color: "transparent"; border.color: "#808080"; border.width: 1
+                Text {
+                    anchors.centerIn: parent
+                    text: "Voten en las encuestas del grupo"
+                    color: "white"; font.bold: true; font.pixelSize: r.fs * 0.8
+                    Accessible.role: Accessible.StaticText; Accessible.name: text
+                }
+            }
         }
+    }
+    // una celda de la tabla: borde gris, texto blanco en negrita (y un círculo de color opcional)
+    component Celda: Rectangle {
+        id: ce
+        property real ancho: 50
+        property string texto: ""
+        property bool titulo: false
+        property bool izquierda: false
+        property color color2: "white"
+        property string punto: ""
+        width: ancho; height: tablaJugadores.alto
+        color: titulo ? "#303030" : "transparent"
+        border.color: "#808080"; border.width: 1
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            x: ce.izquierda ? tablaJugadores.pad : (parent.width - width) / 2
+            spacing: r.fs * 0.25
+            Rectangle {
+                visible: ce.punto !== ""
+                width: r.fs * 0.7; height: width; radius: width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                color: ce.punto !== "" ? ce.punto : "transparent"
+                border.color: "white"; border.width: 2
+            }
+            Text {
+                text: ce.texto
+                color: ce.titulo ? "#ffd040" : ce.color2
+                font.bold: true; font.pixelSize: r.fs
+                Accessible.ignored: true
+            }
+        }
+        Accessible.role: Accessible.Cell
+        Accessible.name: texto
     }
 
     // (el cuadro de apuestas de la carrera quedó reemplazado por la tabla de jugadores)

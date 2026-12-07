@@ -8,7 +8,9 @@ import unik.UnikQProcess 1.0
 // - Arranca wabot si no está corriendo.
 // - Mientras no esté vinculado, ofrece el QR (qrUrl) o el código (pedirCodigo).
 // - El grupo del juego se elige escribiendo "turf" en ese grupo. Queda guardado.
-// - Lo único que manda al grupo son las encuestas de cada carrera (encuesta()).
+// - Lo único que manda al grupo son las encuestas de cada carrera (encuesta()). Al empezar
+//   una carrera nueva (nuevaRonda()) borra las de la anterior: en el grupo quedan solo las
+//   de la carrera en curso.
 // - Avisa los votos del grupo (señal voto) con el nombre de cada jugador en el juego.
 
 Item {
@@ -36,6 +38,9 @@ Item {
 
     function carpeta() { try { return unik.getPath(4) + "/wabot" } catch (e) { return "" } }
     function archivoGrupo() { return carpeta() + "/turf_grupo.json" }
+    function archivoEnviadas() { return carpeta() + "/turf_encuestas.json" }
+    // encuestas mandadas en la carrera en curso: [{chat, id}] (se guardan, por si la app se reinicia)
+    property var enviadas: []
 
     UnikQProcess { id: proceso }
 
@@ -46,6 +51,7 @@ Item {
                 grupo = g.id || ""; nombreGrupo = g.nombre || ""
             }
         } catch (e) {}
+        try { if (unik.fileExist(archivoEnviadas())) enviadas = JSON.parse(unik.getFile(archivoEnviadas())) || [] } catch (e) { enviadas = [] }
         consultarEstado()
     }
 
@@ -171,13 +177,34 @@ Item {
         })
     }
 
+    // ---------- carrera nueva: borrar las encuestas de la anterior ----------
+    function nuevaRonda() {
+        for (const m of enviadas) {
+            let c = cola.slice()
+            c.push({ ruta: "/borrar", cuerpo: { chat: m.chat, id: m.id }, cb: null, intentos: 0 })
+            cola = c
+        }
+        enviadas = []
+        guardarEnviadas()
+        siguiente()
+    }
+    function guardarEnviadas() {
+        try { unik.mkdir(carpeta()); unik.setFile(archivoEnviadas(), JSON.stringify(enviadas)) } catch (e) {}
+    }
+
     // ---------- encuestas (en orden, de a una; reintenta si se cortó) ----------
     property var cola: []
     property bool mandando: false
     function encuesta(pregunta, opciones, cb) {
         if (grupo === "") return
         let c = cola.slice()
-        c.push({ cuerpo: { chat: grupo, pregunta: pregunta, opciones: opciones, maximo: 1 }, cb: cb, intentos: 0 })
+        let chat = grupo
+        c.push({ ruta: "/encuesta", cuerpo: { chat: chat, pregunta: pregunta, opciones: opciones, maximo: 1 },
+                 cb: function(id) {
+                     let l = wa.enviadas.slice(); l.push({ chat: chat, id: id }); wa.enviadas = l
+                     wa.guardarEnviadas()
+                     if (cb) cb(id)
+                 }, intentos: 0 })
         cola = c
         siguiente()
     }
@@ -185,13 +212,13 @@ Item {
         if (mandando || cola.length === 0 || estado !== "conectado") return
         mandando = true
         let it = cola[0]
-        pedir("POST", "/encuesta", it.cuerpo, function(st, d) {
+        pedir("POST", it.ruta, it.cuerpo, function(st, d) {
             mandando = false
             if (st === 200 && d && d.ok) {
                 cola = cola.slice(1)
                 if (it.cb) it.cb(d.id)
             } else if (++it.intentos >= 5 || (st >= 400 && st < 500)) {
-                console.log("wabot: no se pudo mandar la encuesta", st, d ? d.error : "")
+                console.log("wabot: no se pudo", it.ruta, st, d ? d.error : "")
                 cola = cola.slice(1)
             }
             reintento.restart()

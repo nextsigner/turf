@@ -391,6 +391,7 @@ Item {
         encuestaNumero = ""; encuestaFichas = ""
         let corren = enCarrera.slice().sort((a, b) => a - b).map(k => k + " " + nombreDe(k))
         let n = numeroCarrera
+        wa.nuevaRonda()          // borra del grupo las encuestas de la carrera anterior
         wa.encuesta("Carrera " + n + " · ¿A qué auto apostás?", corren, function(id) { if (r.numeroCarrera === n) r.encuestaNumero = id })
         wa.encuesta("Carrera " + n + " · ¿Cuántas fichas?", opcionesFichas, function(id) { if (r.numeroCarrera === n) r.encuestaFichas = id })
     }
@@ -1296,7 +1297,10 @@ Item {
         }
     }
 
-    // ---------- Tabla fija: jugadores de esta carrera y sus fichas ----------
+    // ---------- Tabla fija: jugadores de esta carrera (filas y columnas, tipo planilla) ----------
+    // Jugador | Fichas (las que le quedan) | Auto (votado en esta carrera) | Monto (apostado)
+    TextMetrics { id: medida; font.bold: true; font.pixelSize: r.fs }
+    function anchoTexto(t) { medida.text = t; return medida.advanceWidth }
     Rectangle {
         id: tablaJugadores
         z: 20
@@ -1304,25 +1308,26 @@ Item {
         anchors.top: panelArriba.bottom
         anchors.leftMargin: r.fs * 0.4 + r.SafeArea.margins.left
         anchors.topMargin: r.fs * 0.4
-        width: colJug.implicitWidth + r.fs
-        height: colJug.implicitHeight + r.fs * 0.8
-        radius: r.fs * 0.4
-        color: "#e0000000"
+        // anchos de las columnas
+        readonly property real pad: r.fs * 0.4
+        readonly property real c0: Math.max.apply(null, [r.anchoTexto("Jugador")].concat(r.enLinea.map(n => r.anchoTexto(n)))) + pad * 2
+        readonly property real c1: r.anchoTexto("Fichas") + pad * 2
+        readonly property real c2: Math.max(r.anchoTexto("Auto"), r.fs * 2.6) + pad * 2
+        readonly property real c3: r.anchoTexto("Monto") + pad * 2
+        readonly property real alto: r.fs * 1.7
+        width: colJug.width + 4
+        height: colJug.height + 4
+        color: "#e8000000"
         border.color: "white"; border.width: 2
         Column {
             id: colJug
-            x: r.fs * 0.5; y: r.fs * 0.4
-            spacing: r.fs * 0.2
-            Text {
-                text: "Jugadores · fichas"
-                color: "#ffd040"; font.bold: true; font.pixelSize: r.fs * 0.9
-                Accessible.role: Accessible.Heading; Accessible.name: text
-            }
-            Text {
-                visible: r.enLinea.length === 0
-                text: "Voten en las encuestas\ndel grupo de WhatsApp"
-                color: "white"; font.bold: true; font.pixelSize: r.fs * 0.8
-                Accessible.role: Accessible.StaticText; Accessible.name: text
+            x: 2; y: 2
+            // encabezado
+            Row {
+                Celda { ancho: tablaJugadores.c0; texto: "Jugador"; titulo: true; izquierda: true }
+                Celda { ancho: tablaJugadores.c1; texto: "Fichas"; titulo: true }
+                Celda { ancho: tablaJugadores.c2; texto: "Auto"; titulo: true }
+                Celda { ancho: tablaJugadores.c3; texto: "Monto"; titulo: true }
             }
             Repeater {
                 model: r.enLinea
@@ -1330,25 +1335,73 @@ Item {
                     required property string modelData
                     readonly property var ap: r.apuestas.find(a => a.nombre === modelData)
                     readonly property int fichas: r.fichasDe(modelData)
-                    readonly property int puesto: ap ? r.posiciones.indexOf(ap.auto) + 1 : 0
-                    spacing: r.fs * 0.3
-                    Rectangle {
-                        width: r.fs * 0.8; height: width; radius: width / 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: ap ? r.colores[ap.auto - 1] : "transparent"
-                        border.color: "white"; border.width: 2
+                    readonly property var votado: r.votoNumero[modelData]
+                    readonly property var montoVotado: r.votoMonto[modelData]
+                    Celda {
+                        ancho: tablaJugadores.c0; texto: modelData; izquierda: true
+                        color2: fichas <= 0 ? "#ff6060" : "white"
                     }
-                    Text {
-                        color: fichas <= 0 ? "#ff6060" : "white"; font.bold: true; font.pixelSize: r.fs
-                        text: modelData + "  " + fichas
-                              + (ap ? "  → " + ap.auto + " (" + ap.monto + ")"
-                                      + ((r.estado === "carrera" || r.estado === "fin") && puesto > 0 ? "  " + puesto + "º" : "")
-                                    : (fichas <= 0 ? "  afuera" : (r.estado === "eligiendo" ? "  falta votar" : "")))
-                        Accessible.role: Accessible.StaticText; Accessible.name: text
+                    Celda {
+                        ancho: tablaJugadores.c1; texto: String(fichas)
+                        color2: fichas <= 0 ? "#ff6060" : "white"
+                    }
+                    Celda {
+                        ancho: tablaJugadores.c2; texto: votado !== undefined ? String(votado) : "—"
+                        punto: votado !== undefined ? r.colores[votado - 1] : ""
+                    }
+                    Celda {
+                        ancho: tablaJugadores.c3
+                        texto: ap ? String(ap.monto) : (montoVotado !== undefined ? (montoVotado === "todo" ? "Todo" : montoVotado) : "—")
+                        color2: ap ? "white" : "#909090"        // gris: votado pero sin apuesta válida
                     }
                 }
             }
+            Rectangle {
+                visible: r.enLinea.length === 0
+                width: tablaJugadores.c0 + tablaJugadores.c1 + tablaJugadores.c2 + tablaJugadores.c3
+                height: tablaJugadores.alto
+                color: "transparent"; border.color: "#808080"; border.width: 1
+                Text {
+                    anchors.centerIn: parent
+                    text: "Voten en las encuestas del grupo"
+                    color: "white"; font.bold: true; font.pixelSize: r.fs * 0.8
+                    Accessible.role: Accessible.StaticText; Accessible.name: text
+                }
+            }
         }
+    }
+    // una celda de la tabla: borde gris, texto blanco en negrita (y un círculo de color opcional)
+    component Celda: Rectangle {
+        id: ce
+        property real ancho: 50
+        property string texto: ""
+        property bool titulo: false
+        property bool izquierda: false
+        property color color2: "white"
+        property string punto: ""
+        width: ancho; height: tablaJugadores.alto
+        color: titulo ? "#303030" : "transparent"
+        border.color: "#808080"; border.width: 1
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            x: ce.izquierda ? tablaJugadores.pad : (parent.width - width) / 2
+            spacing: r.fs * 0.25
+            Rectangle {
+                visible: ce.punto !== ""
+                width: r.fs * 0.7; height: width; radius: width / 2
+                anchors.verticalCenter: parent.verticalCenter
+                color: ce.punto !== "" ? ce.punto : "transparent"
+                border.color: "white"; border.width: 2
+            }
+            Text {
+                text: ce.texto
+                color: ce.titulo ? "#ffd040" : ce.color2
+                font.bold: true; font.pixelSize: r.fs
+                Accessible.ignored: true
+            }
+        }
+        Accessible.role: Accessible.Cell
+        Accessible.name: texto
     }
 
     // (el cuadro de apuestas de la carrera quedó reemplazado por la tabla de jugadores)

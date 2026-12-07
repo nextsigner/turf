@@ -48,13 +48,15 @@ WhatsApp se ve en el menú y abajo en cada carrera.
 
 1. En cada carrera el bot manda al grupo **2 encuestas**, y es lo único que manda:
    **¿A qué caballo (o auto) apostás?** con los 5 que corren, y **¿Cuántas fichas?**
-   (20, 40, 60, 100 o **Todo**).
+   (20, 40, 60, 100 o **Todo**). Al empezar la carrera siguiente borra las encuestas de la
+   anterior: en el grupo quedan solo las de la carrera en curso.
 2. Cada jugador vota en las dos. Su nombre en el juego es el de su WhatsApp (si dos se
    llaman igual, al segundo se le agrega un número). Se puede cambiar el voto hasta la largada.
-3. A la izquierda de la pantalla hay una **tabla fija** con los jugadores de esta carrera y
-   las fichas que le quedan a cada uno, a qué apostó (con el color) y, durante la carrera, en
-   qué puesto va. Dice **falta votar** si le falta alguna de las dos encuestas. Están en la
-   carrera los que votaron en ella y los que apostaron en la anterior. Si a alguien no le
+3. A la izquierda de la pantalla hay una **tabla fija**, con filas y columnas como una
+   planilla: **Jugador**, **Fichas** (las que le quedan), **Caballo** (o **Auto**) votado en
+   esta carrera, con su color, y **Monto** apostado (en gris si lo votó pero la apuesta no vale,
+   por ejemplo porque no le alcanzan las fichas; "—" si todavía no votó). Están en la carrera
+   los que votaron en ella y los que apostaron en la anterior. Si a alguien no le
    alcanzan las fichas, se avisa arriba en la pantalla.
 4. Cuando apostaron todos hay una pausa de 5 segundos para corregir
    (si alguien cambia su voto, vuelve a 5); después la carrera larga sola (cuenta 3, 2, 1 y disparo; en autos, con un semáforo en el
@@ -100,8 +102,9 @@ Los botones funcionan con TalkBack.
 
 - **Cielo**: en autos, al azar en cada carrera (día, atardecer, noche o nublado); en caballos, siempre de día (`Cielo.qml`,
   `herramientas/cielo.py`), con la luz y las **sombras** que corresponden.
-- **Cámaras especiales**: en autos, una vez por carrera (al terminar la primera vuelta), 5 s a
-  bordo del que va último (se ven todos adelante); en caballos, a los 10 s, 3 s desde arriba.
+- **Cámara a bordo** (autos): una vez por carrera (al terminar la primera vuelta), 5 s a
+  bordo del que va último (se ven todos adelante). En caballos, la cámara sigue al grupo en
+  perspectiva y al final pasa a la meta.
 - Los autos tienen **faros** que iluminan la pista y a los de adelante (más fuertes de noche).
 - **Historial** de los últimos ganadores (de esta sesión), arriba en la pantalla.
 - Caballos: **gateras** que se abren con un golpe metálico y campana, y **terrones** de tierra
