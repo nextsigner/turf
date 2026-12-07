@@ -900,7 +900,7 @@ Item {
                 font.pixelSize: r.estado === "cuenta" ? r.fs * 2.2 : r.fs * 1.2
                 text: {
                     if (r.estado === "eligiendo" && !r.partidaIniciada)
-                        return "Esperando participantes: escriban yo en el grupo\n" + (r.enLinea.length ? r.enLinea.length + " anotados · tocá Comenzar partida" : "Todavía no se anotó nadie")
+                        return "Esperando participantes: escriban yo en el grupo\n" + (r.enLinea.length ? r.enLinea.length + " anotados · tocá Comenzar partida" : "Todavía no se anotó nadie · se puede comenzar igual, de prueba")
                     if (r.estado === "eligiendo") return r.listosTodos ? (r.segLargada > 0 ? "¡Apostaron todos! Largan en " + r.segLargada + "…\nSe puede cambiar la apuesta" : "¡Apostaron todos! Ya largan…") : "Apuestas abiertas" + (r.historial.length ? "\nÚltimos: " + r.historial.slice(0, 5).map(h => h.numero).join(" · ") : "")
                     if (r.estado === "cuenta") return String(r.cuenta)
                     if (r.orden.length > 0) return "¡Ganó el " + r.ganadorNum + "!"
@@ -952,11 +952,11 @@ Item {
                 BotonG {
                     tam: r.fs * 0.5
                     visible: !r.partidaIniciada
-                    activo: r.enLinea.length > 0
+                    // se puede comenzar aunque no haya nadie anotado (para probar sin escribir yo en WhatsApp)
                     texto: "🏁 Comenzar partida"
                     nombre: r.enLinea.length > 0 ? "Comenzar la partida con " + r.enLinea.length + " anotados"
-                                                 : "Comenzar partida, no disponible: todavía no se anotó nadie"
-                    onClick: if (r.enLinea.length > 0) r.comenzarPartida()
+                                                 : "Comenzar la partida sin jugadores, de prueba"
+                    onClick: r.comenzarPartida()
                 }
                 BotonG {
                     tam: r.fs * 0.5
