@@ -32,8 +32,8 @@ Node {
     })
     readonly property var m: medidas[modelo]
 
-    // la textura del modelo con la carrocería del color de este auto; faros y luces traseras
-    // brillan (más de noche) con la textura de luces del modelo (negra en todo lo demás)
+    // la textura del modelo; la óptica de los faros (blanco cálido) y las luces traseras (rojo)
+    // brillan al atardecer y de noche con la textura de luces del modelo (negra en todo lo demás)
     PrincipledMaterial {
         id: pintura
         baseColorMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/base.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
@@ -43,7 +43,9 @@ Node {
         roughnessMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/mr.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
         roughnessChannel: Material.G
         emissiveMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/luces.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
-        emissiveFactor: Qt.vector3d(0.35 + a.faros * 1.3 + a.brillo, 0.35 + a.faros * 1.3 + a.brillo, 0.35 + a.faros * 1.2 + a.brillo)
+        // de día y nublado apagadas; al atardecer y de noche prendidas (como los haces en el piso)
+        readonly property real luz: (a.faros > 0.5 ? 0.6 + a.faros * 1.4 : 0) + a.brillo
+        emissiveFactor: Qt.vector3d(luz, luz, luz)
         roughness: 1          // (multiplica al mapa)
         metalness: 0.1
         clearcoatAmount: 0.4

@@ -133,6 +133,30 @@ def rasterizar(UV, F, tam):
     return m
 
 
+def luces_de(base, UV, F, faro, luz):
+    """Textura de luces (lo demás negro): en las caras de los faros, solo la óptica (no la chapa
+    blanca de alrededor), que brilla blanco cálido; en las luces de atrás, solo lo rojo o ámbar."""
+    T = base.size[0]
+    a = np.asarray(base, np.float64) / 255
+    L = a @ np.array([0.299, 0.587, 0.114]); mx = a.max(2); mn = a.min(2); S = (mx - mn) / (mx + 1e-6)
+    mf = rasterizar(UV, F[faro], T) > 0
+    ml = rasterizar(UV, F[luz], T) > 0
+    chapa = (L > 0.74) & (S < 0.14)
+    rojo = (a[..., 0] > a[..., 1] * 1.5) & (S > 0.35) & (L > 0.12)
+    ambar = (a[..., 0] > 0.5) & (a[..., 1] > a[..., 2] * 1.4) & (S > 0.3)
+    optica = mf & ~chapa & (L > 0.22) & ~rojo
+    trasera = ml & (rojo | ambar)
+    # sin puntitos sueltos: se abre (saca ruido) y se suaviza el borde
+    k = np.ones((3, 3), np.uint8)
+    optica = cv2.morphologyEx(optica.astype(np.uint8), cv2.MORPH_OPEN, k)
+    trasera = cv2.morphologyEx(trasera.astype(np.uint8), cv2.MORPH_OPEN, k)
+    o = cv2.GaussianBlur(optica.astype(np.float64), (5, 5), 0)[..., None]
+    t = cv2.GaussianBlur(trasera.astype(np.float64), (5, 5), 0)[..., None]
+    calido = np.array([1.0, 0.93, 0.78])
+    out = o * (0.55 * calido + 0.45 * a * calido) + t * np.clip(a * 1.4, 0, 1)
+    return (np.clip(out, 0, 1) * 255).astype(np.uint8)
+
+
 def caja(c, b):
     (x0, x1), (y0, y1), (z0, z1) = b
     az = np.abs(c[:, 2])
@@ -169,9 +193,7 @@ def main(carpeta):
         if nort is not None: nort.resize((1024, 1024), Image.LANCZOS).save(f'auto/{mod}/normal.jpg', quality=92)
         if mrt is not None: mrt.resize((1024, 1024), Image.LANCZOS).save(f'auto/{mod}/mr.jpg', quality=90)
         T = base.size[0]
-        lam = cv2.dilate(rasterizar(UV, F[faro | luz], T), np.ones((5, 5), np.uint8)).astype(np.float64)[..., None] / 255
-        Image.fromarray((np.asarray(base, np.float64) * lam).astype(np.uint8)).resize((512, 512), Image.LANCZOS) \
-            .save(f'auto/{mod}/luces.jpg', quality=88)
+        Image.fromarray(luces_de(base, UV, F, faro, luz)).resize((512, 512), Image.LANCZOS).save(f'auto/{mod}/luces.jpg', quality=90)
         # mallas
         PQ = aQt(P)
         d = {}
