@@ -39,18 +39,21 @@ Node {
                 required property int index
                 readonly property var q: h.carrera && h.carrera.qs.length === 5 ? h.carrera.qs[index] : null
                 readonly property real d: h.carrera ? h.carrera.desvios[index] : 0
+                // largada (gomas patinando): humo denso y largo, como estaba.
+                // curvas: menos denso y dura menos, para que no quede flotando muy atrás del auto
+                readonly property bool largada: h.carrera ? h.carrera.tCarrera < 1.5 : false
                 // humo: atrás del auto, en las ruedas traseras
                 ParticleEmitter3D {
                     system: sistema      // explícito: creado por Repeater3D (o dentro de un Node) no encuentra solo su sistema
                     particle: humo
                     position: parent.q ? Qt.vector3d(parent.q.x - parent.q.tx * 30, 4, parent.q.z - parent.q.tz * 30) : Qt.vector3d(0, -100, 0)
-                    emitRate: h.carrera ? h.carrera.frenadas[parent.index] * 26 : 0
-                    lifeSpan: 1300
-                    lifeSpanVariation: 400
-                    particleScale: 10.8
-                    particleScaleVariation: 3.6
-                    particleEndScale: 28.8
-                    particleEndScaleVariation: 10.8
+                    emitRate: h.carrera ? h.carrera.frenadas[parent.index] * (parent.largada ? 26 : 12) : 0
+                    lifeSpan: parent.largada ? 1300 : 600
+                    lifeSpanVariation: parent.largada ? 400 : 150
+                    particleScale: parent.largada ? 10.8 : 8
+                    particleScaleVariation: parent.largada ? 3.6 : 2.5
+                    particleEndScale: parent.largada ? 28.8 : 18
+                    particleEndScaleVariation: parent.largada ? 10.8 : 6
                     velocity: VectorDirection3D { direction: Qt.vector3d(0, 14, 0); directionVariation: Qt.vector3d(14, 6, 14) }
                 }
                 // chispas: del costado que pisa el piano
