@@ -604,7 +604,7 @@ Item {
             clearColor: "#0a1020"
             backgroundMode: SceneEnvironment.Color
             antialiasingMode: SceneEnvironment.MSAA
-            antialiasingQuality: SceneEnvironment.Low
+            antialiasingQuality: SceneEnvironment.Medium     // la más liviana (Low no existe)
         }
 
         // Cámara única en perspectiva: de costado, alta y un poco adelante del grupo.
@@ -924,16 +924,6 @@ Item {
                 Accessible.name: text
             }
             Text {
-                visible: r.estado === "eligiendo" && r.apuestas.length > 0
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                color: "white"; font.bold: true; font.pixelSize: r.fs
-                text: r.apuestas.map(a => a.nombre + " → " + a.caballo + " (" + a.monto + ")").join("   ")
-                Accessible.role: Accessible.StaticText
-                Accessible.name: "Apuestas: " + text
-            }
-            Text {
                 visible: r.estado === "eligiendo" && r.faltanApostar.length > 0
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
@@ -942,16 +932,6 @@ Item {
                 text: "Falta que apueste: " + r.faltanApostar.join(", ")
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
-            }
-            Text {
-                visible: r.estado === "carrera"
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                color: "white"; font.bold: true; font.pixelSize: r.fs
-                text: r.ranking
-                Accessible.role: Accessible.StaticText
-                Accessible.name: "Posiciones: " + text
             }
         }
     }

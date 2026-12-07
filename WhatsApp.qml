@@ -38,6 +38,12 @@ Item {
     signal grupoElegido()
 
     function carpeta() { try { return unik.getPath(4) + "/wabot" } catch (e) { return "" } }
+    property bool carpetaCreada: false
+    function crearCarpeta() {
+        if (carpetaCreada) return
+        try { if (!unik.fileExist(carpeta())) unik.mkdir(carpeta()) } catch (e) {}
+        carpetaCreada = true
+    }
     function archivoGrupo() { return carpeta() + "/turf_grupo.json" }
     function archivoEnviadas() { return carpeta() + "/turf_encuestas.json" }
     // mensajes de la carrera en curso, para borrar en la próxima: [{chat, id, de}]
@@ -77,7 +83,7 @@ Item {
         ultimoArranque = Date.now()
         let exe = unik.getPath(1) + "/libwabot.so"
         let datos = carpeta()
-        try { unik.mkdir(datos) } catch (e) {}
+        crearCarpeta()
         let ok = false
         try { ok = proceso.iniciar(exe, ["-datos", datos]) } catch (e) { ok = false }
         console.log("wabot:", exe, ok ? "arrancó" : "no arrancó")
@@ -170,7 +176,7 @@ Item {
         })
     }
     function guardarGrupo() {
-        try { unik.mkdir(carpeta()); unik.setFile(archivoGrupo(), JSON.stringify({ id: grupo, nombre: nombreGrupo })) } catch (e) {}
+        try { crearCarpeta(); unik.setFile(archivoGrupo(), JSON.stringify({ id: grupo, nombre: nombreGrupo })) } catch (e) {}
     }
 
     // ---------- vincular con el número (sin escanear el QR) ----------
@@ -199,7 +205,7 @@ Item {
         siguiente()
     }
     function guardarEnviadas() {
-        try { unik.mkdir(carpeta()); unik.setFile(archivoEnviadas(), JSON.stringify(enviadas)) } catch (e) {}
+        try { crearCarpeta(); unik.setFile(archivoEnviadas(), JSON.stringify(enviadas)) } catch (e) {}
     }
 
     // ---------- encuestas (en orden, de a una; reintenta si se cortó) ----------

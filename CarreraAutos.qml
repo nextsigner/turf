@@ -280,7 +280,14 @@ Item {
     function aplicarCamara(dt) {
         let v = vistaSeguir(camS, camDist)
         let kb = camBordo * camBordo * (3 - 2 * camBordo)          // entra y sale suave
-        if (kb > 0.001 && bordoVista) v = mezclar(v, bordoVista, kb, true)
+        // (el giro a bordo viene "desenrollado" y puede estar una o más vueltas lejos del de la
+        // cámara que sigue al grupo: se lo trae a menos de 180° antes de mezclar, si no, al
+        // entrar o salir de la vista a bordo la cámara daba vueltas)
+        if (kb > 0.001 && bordoVista) {
+            let b = Object.assign({}, bordoVista)
+            b.yaw = girarCerca(b.yaw, v.yaw)
+            v = mezclar(v, b, kb, true)
+        }
         v = mezclar(v, vistaMeta(), camK)
         if (camFoco > 0 && orden.length > 0) v = mezclar(v, vistaFoco(orden[0]), camFoco)
         // último filtro: la cámara nunca salta (sigue a la vista calculada con un poquito de demora)
@@ -877,7 +884,7 @@ Item {
             clearColor: "#0a1020"
             backgroundMode: SceneEnvironment.Color
             antialiasingMode: SceneEnvironment.MSAA
-            antialiasingQuality: SceneEnvironment.Low
+            antialiasingQuality: SceneEnvironment.Medium     // la más liviana (Low no existe)
         }
 
         // Cámara única en perspectiva: alta, del lado sur, sigue al grupo (como un helicóptero).
@@ -1119,16 +1126,6 @@ Item {
                 Accessible.name: text
             }
             Text {
-                visible: r.estado === "eligiendo" && r.apuestas.length > 0
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                color: "white"; font.bold: true; font.pixelSize: r.fs
-                text: r.apuestas.map(a => a.nombre + " → " + a.auto + " (" + a.monto + ")").join("   ")
-                Accessible.role: Accessible.StaticText
-                Accessible.name: "Apuestas: " + text
-            }
-            Text {
                 visible: r.estado === "eligiendo" && r.faltanApostar.length > 0
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
@@ -1137,16 +1134,6 @@ Item {
                 text: "Falta que apueste: " + r.faltanApostar.join(", ")
                 Accessible.role: Accessible.StaticText
                 Accessible.name: text
-            }
-            Text {
-                visible: r.estado === "carrera"
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                color: "white"; font.bold: true; font.pixelSize: r.fs
-                text: r.ranking
-                Accessible.role: Accessible.StaticText
-                Accessible.name: "Posiciones: " + text
             }
         }
     }
