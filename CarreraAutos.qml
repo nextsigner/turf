@@ -306,8 +306,8 @@ Item {
 
     // ---------- Vista libre (antes de la cuenta de largada) ----------
     // Mientras no largan (estado "eligiendo") se puede recorrer el circuito con el dedo:
-    // 1 dedo mueve, 2 dedos pellizcando hacen zoom, girándolos rotan y subiéndolos/bajándolos
-    // inclinan. Arranca en la vista de siempre; al empezar la cuenta vuelve a la de siempre.
+    // 1 dedo rota (a los costados gira, arriba/abajo inclina); 2 dedos mueven el circuito y
+    // pellizcando hacen zoom. Arranca en la vista de siempre; al empezar la cuenta vuelve a la de siempre.
     readonly property bool vistaLibre: estado === "eligiendo"
     property real libreX: 0                      // punto del piso que se mira
     property real libreZ: 0
@@ -1225,7 +1225,7 @@ Item {
     Item {
         anchors.fill: parent
         enabled: r.vistaLibre
-        // 1 dedo: mover
+        // 1 dedo: rotar (a los costados gira alrededor del punto, arriba/abajo inclina)
         DragHandler {
             id: arrastre
             target: null
@@ -1234,30 +1234,32 @@ Item {
             onActiveChanged: ant = Qt.point(0, 0)
             onTranslationChanged: {
                 if (!active) return
-                r.libreMover(translation.x - ant.x, translation.y - ant.y)
+                let dx = translation.x - ant.x, dy = translation.y - ant.y
                 ant = translation
+                r.libreAz -= dx * 0.3
+                r.libreElev = Math.max(8, Math.min(89, r.libreElev + dy * 0.2))
+                r.aplicarCamara()
             }
         }
-        // 2 dedos: zoom (pellizcar), rotar (girar) e inclinar (subir/bajar los dos)
+        // 2 dedos: mover el circuito (arrastrando) y zoom (pellizcando)
         PinchHandler {
             id: pellizco
             target: null
             minimumPointCount: 2
             maximumPointCount: 2
             property real dist0: 0
-            property real az0: 0
-            property real elev0: 0
-            onActiveChanged: if (active) { dist0 = r.libreDist; az0 = r.libreAz; elev0 = r.libreElev }
-            function gesto() {
+            property point ant: Qt.point(0, 0)
+            onActiveChanged: if (active) { dist0 = r.libreDist; ant = Qt.point(0, 0) }
+            onActiveScaleChanged: {
                 if (!active) return
                 r.libreDist = Math.max(120, Math.min(4500, dist0 / Math.max(0.05, activeScale)))
-                r.libreAz = az0 + activeRotation
-                r.libreElev = Math.max(8, Math.min(89, elev0 + activeTranslation.y * 0.25))
                 r.aplicarCamara()
             }
-            onActiveScaleChanged: gesto()
-            onActiveRotationChanged: gesto()
-            onActiveTranslationChanged: gesto()
+            onActiveTranslationChanged: {
+                if (!active) return
+                r.libreMover(activeTranslation.x - ant.x, activeTranslation.y - ant.y)
+                ant = activeTranslation
+            }
         }
         // rueda del mouse (en la PC): zoom
         WheelHandler {
