@@ -174,7 +174,7 @@ Window {
                     FilaAjuste { titulo: "Voz"; opciones: ["Sí", "No"]; elegida: ajustes.voz ? 0 : 1; onElegir: (i) => ajustes.voz = (i === 0) }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: "Calidad baja: sin suavizado de bordes, sombras más simples y sin los árboles del fondo (más fluido)."
+                        text: "Alta: resolución completa (más nítido). Media: 80 %. Baja: 65 %, sin suavizado de bordes, sombras más simples y sin árboles del fondo (más fluido)."
                         color: "#c0c0c0"; font.bold: true; font.pixelSize: w.fs * 0.7
                     }
                     Opcion { texto: "Cerrar"; onClick: w.verAjustes = false }

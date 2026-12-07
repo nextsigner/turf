@@ -269,9 +269,9 @@ def texturas():
     c.save('pista/cuadros.png')
     fuente = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
     for n in range(1, 13):
-        im = Image.new('RGB', (128, 128), (245, 245, 240)); d = ImageDraw.Draw(im)
-        d.rectangle((3, 3, 124, 124), outline=(20, 20, 20), width=6)
-        d.text((64, 66), str(n), font=ImageFont.truetype(fuente, 92 if n < 10 else 70), fill=(15, 15, 15), anchor='mm')
+        im = Image.new('RGB', (256, 256), (245, 245, 240)); d = ImageDraw.Draw(im)
+        d.rectangle((6, 6, 249, 249), outline=(20, 20, 20), width=12)
+        d.text((128, 132), str(n), font=ImageFont.truetype(fuente, 184 if n < 10 else 140), fill=(15, 15, 15), anchor='mm')
         im.save(f'auto/numero{n}.png')
 
 

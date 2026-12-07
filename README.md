@@ -149,8 +149,9 @@ ganador se dicen en el momento.
 
 El **engranaje ⚙** de arriba a la derecha abre los ajustes, que quedan guardados en el celular:
 
-- **Calidad de imagen**: baja (sin suavizado de bordes, sombras más simples y sin los árboles
-  del fondo: más fluido), media o alta (suavizado y sombras de más calidad).
+- **Calidad de imagen**: baja (la escena se dibuja al 65 % de la resolución de la pantalla, sin
+  suavizado de bordes, con sombras más simples y sin los árboles del fondo: más fluido), media
+  (al 80 %) o alta (a resolución completa, con más suavizado y sombras de más calidad).
 - **Sombras**, **Partículas** (polvo de los caballos, humo y chispas de los autos), **Música** y
   **Voz** (el relato): sí o no.
 

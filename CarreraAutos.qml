@@ -940,10 +940,12 @@ Item {
     View3D {
         anchors.fill: parent
         camera: camara
-        // se dibuja al 80 % de la resolución de la pantalla y se agranda (mucho más liviano en
-        // celulares con pantallas de alta resolución; los textos de encima siguen nítidos)
-        explicitTextureWidth: Math.max(1, Math.round(width * 0.8))
-        explicitTextureHeight: Math.max(1, Math.round(height * 0.8))
+        // se dibuja a una parte de la resolución de la pantalla y se agranda (más liviano en
+        // celulares con pantallas de alta resolución; los textos de encima siguen nítidos):
+        // calidad alta 100 %, media 80 %, baja 65 %
+        readonly property real escalaRes: r.calidad === 2 ? 1.0 : (r.calidad === 1 ? 0.8 : 0.65)
+        explicitTextureWidth: Math.max(1, Math.round(width * escalaRes))
+        explicitTextureHeight: Math.max(1, Math.round(height * escalaRes))
 
         environment: SceneEnvironment {
             clearColor: "#0a1020"
