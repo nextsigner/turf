@@ -1154,6 +1154,7 @@ Item {
                 readonly property var q: r.qs.length === 5 ? r.qs[index] : r.posAuto(index, r.ss[index])
                 // faros: fuertes de noche, medianos al atardecer, suaves de día
                 faros: [0.25, 0.6, 1, 0.35][r.cielo]
+                luzReal: r.calidad === 2          // alta: SpotLight (luz baja); media y baja: haces en el piso
                 numero: r.enCarrera[index]
                 color: r.colores[r.enCarrera[index] - 1]
                 x: q.x

@@ -13,6 +13,8 @@ Node {
     property real giro: 0
     property real brillo: 0              // 0.3 = 30 % más de brillo
     property real faros: 0.3             // 0 apagados .. 1 de noche (iluminan la pista y a los de adelante)
+    property bool luzReal: false         // calidad alta: los faros son una SpotLight de verdad (luz baja);
+                                         // en media y baja, los haces dibujados en el piso (luzfaro.png)
 
     readonly property var orden: ["golf", "sedan_blanco", "sedan_plateado", "jetta"]
     readonly property string modelo: orden[(numero - 1) % 4]
@@ -43,9 +45,25 @@ Node {
         cullMode: Material.NoCulling
     }
 
-    // (antes había además una SpotLight por auto: 5 luces más que calculaba cada píxel de la escena
-    // al atardecer y de noche. Se sacó: los haces del piso de abajo ya muestran los faros.)
-    // los dos haces de los faros en el piso, uno delante de cada faro: salen angostos y se
+    // calidad alta: luz baja de verdad. Una SpotLight a la altura de los faros, angosta y muy
+    // brillante, inclinada hacia abajo de modo que el borde de arriba del cono quede apenas debajo
+    // de la horizontal (-1°): ilumina el asfalto hasta unos 35 m adelante y la parte baja de los
+    // autos de adelante, con el corte neto de una luz baja (el borde casi no se difumina).
+    // coneAngle es de borde a borde: 34° => de -1° a -35° bajo la horizontal al inclinarla 18°.
+    SpotLight {
+        visible: a.luzReal && a.faros > 0.5
+        position: Qt.vector3d(0, a.m.faroY, a.m.punta - 2)
+        eulerRotation: Qt.vector3d(-18, 180, 0)        // la SpotLight mira a -Z: se gira 180° y se baja 18°
+        color: "#fff4dc"
+        brightness: 7 * a.faros
+        coneAngle: 34
+        innerConeAngle: 29                              // corte neto: solo se difuminan los últimos grados
+        constantFade: 1
+        linearFade: 0
+        quadraticFade: 0
+        castsShadow: false
+    }
+    // calidad media y baja: los dos haces de los faros dibujados en el piso, uno delante de cada faro: salen angostos y se
     // abren en abanico hasta juntarse adelante (pista/luzfaro.png, herramientas/luzfaro.py).
     // Se suman a lo que haya abajo: siempre se ven.
     Repeater3D {
@@ -56,7 +74,7 @@ Node {
             x: lado * a.m.faroX
             z: a.m.punta - 4
             eulerRotation.y: lado * 3                 // apenas hacia afuera
-            visible: a.faros > 0.5
+            visible: a.faros > 0.5 && !a.luzReal
             Model {
                 source: "#Rectangle"
                 y: 0.8; z: 128
