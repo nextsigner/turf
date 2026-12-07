@@ -4,7 +4,7 @@ import QtQuick3D
 // Un auto de la carrera. Mira hacia +Z, con las ruedas apoyadas en y = 0.
 // Hay 4 modelos de Meshy AI con sus texturas PBR (auto/auto1..auto4: color, normales,
 // rugosidad/metal; ver herramientas/glb_auto.py) y 12 autos: el número elige el modelo
-// ((numero - 1) % 4). Por ahora todos blancos (la textura original), para evaluar los modelos.
+// ((numero - 1) % 4) y la textura con la carrocería de su color (auto/pintura<numero>.jpg).
 // giro: ángulo de las ruedas en grados (crece con lo que avanza).
 Node {
     id: a
@@ -36,7 +36,7 @@ Node {
     // brillan al atardecer y de noche con la textura de luces del modelo (negra en todo lo demás)
     PrincipledMaterial {
         id: pintura
-        baseColorMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/base.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
+        baseColorMap: Texture { source: Qt.resolvedUrl("auto/pintura" + a.numero + ".jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
         // relieve fino (mapa de normales) y rugosidad como la hizo Meshy (canal verde, como en glTF;
         // el metal no se usa: sin reflejos del entorno las partes metálicas se verían negras)
         normalMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/normal.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }

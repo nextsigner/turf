@@ -3,7 +3,7 @@
 # Por cada modelo (auto/<modelo>/):
 #   carroceria.mesh     todo el auto menos las ruedas (con normales, UV, tangentes)
 #   rueda0..3.mesh      las 4 ruedas, cada una centrada en su eje (giran en Auto.qml)
-#   base.jpg            la textura de color (2048)
+# Por cada auto (auto/pintura<n>.jpg, 2048): la textura del modelo con la carrocería de su color.
 #   normal.jpg          el mapa de normales (1024)
 #   mr.jpg              rugosidad (verde) y metal (azul), como en glTF (1024)
 #   luces.jpg           solo faros y luces traseras de la textura (lo demás negro): brillan de noche
@@ -31,6 +31,10 @@ TRI_RUEDA = 3000
 # radio de las ruedas (en unidades del GLB, medido mirando el costado de cada modelo)
 MODELOS = {'auto1': dict(r=0.125), 'auto2': dict(r=0.143), 'auto3': dict(r=0.13), 'auto4': dict(r=0.14)}
 ORDEN = ['auto1', 'auto2', 'auto3', 'auto4']
+# los 12 autos: número -> color (el modelo es ORDEN[(n - 1) % 4]); None = blanco (la textura original).
+# Tienen que coincidir con nombres/colores de CarreraAutos.qml.
+COLORES = ['#c81414', '#1840c8', '#149028', '#f0c000', '#ff5aac', None,
+           '#f06808', '#6a20b8', '#38b0f0', '#8a9098', '#0c0d0f', '#6e0c22']
 # cajas de faros (adelante) y luces traseras, en coordenadas del GLB: x largo, y alto, |z| ancho
 FARO = ((-9, -0.80), (-0.11, 0.01), (0.09, 0.38))
 LUZ = ((0.78, 9), (-0.04, 0.11), (0.14, 0.38))
@@ -160,10 +164,57 @@ def luces_de(base, UV, F, faro, luz):
     return (np.clip(out, 0, 1) * 255).astype(np.uint8)
 
 
+def suave(x, a, b):
+    t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+
+
+def pintar(base, P, UV, F, rueda, faro, luz, c, color):
+    """La textura del modelo (carrocería blanca) con la carrocería de otro color, conservando las
+    sombras. No se tocan ruedas, ópticas, vidrios ni patentes. Los brillos que trae la textura
+    se aclaran apenas en el mismo color (no quedan manchas blancas)."""
+    if color is None: return base
+    T = base.size[0]
+    a = np.asarray(base, np.float64) / 255
+    L = a @ np.array([0.299, 0.587, 0.114]); mx = a.max(2); mn = a.min(2); S = (mx - mn) / (mx + 1e-6)
+    ruedas = cv2.dilate(rasterizar(UV, F[rueda >= 0], T), np.ones((5, 5), np.uint8)) > 0
+    lamp = luces_de(base, UV, F, faro, luz).max(2) > 20
+    lamp = cv2.dilate(lamp.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    # patentes: rectángulo blanco en el medio de la trompa y de la cola
+    # (caras planas que miran adelante o atrás, en el centro de la punta, con letras oscuras)
+    nf = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
+    nf /= np.maximum(np.linalg.norm(nf, axis=1, keepdims=True), 1e-20)
+    pat = (np.abs(c[:, 0]) > 0.84) & (np.abs(c[:, 2]) < 0.17) & (c[:, 1] < 0.12) & (np.abs(nf[:, 0]) > 0.9)
+    patente = rasterizar(UV, F[pat], T) > 0
+    # de esas, solo las islas de la textura que tengan letras (píxeles oscuros sobre blanco)
+    n, lab = cv2.connectedComponents(patente.astype(np.uint8))
+    letras = np.zeros(n, bool)
+    for i in range(1, n):
+        m = lab == i
+        if m.sum() > 200 and (L[m] < 0.35).mean() > 0.04 and (L[m] > 0.7).mean() > 0.4: letras[i] = True
+    patente = letras[lab]
+    patente = cv2.dilate(patente.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    fuera = ruedas | lamp | patente
+    cuerpo = rasterizar(UV, F[rueda < 0], T) > 0
+    Lb = np.median(L[cuerpo & ~fuera & (S < 0.12) & (L > 0.5)])
+    w = suave(L, 0.6 * Lb, 0.82 * Lb) * (1 - suave(S, 0.12, 0.26)) * ~fuera
+    w = cv2.GaussianBlur(w, (3, 3), 0)
+    t = np.array([int(color[i:i + 2], 16) for i in (1, 3, 5)]) / 255
+    k = np.clip(L / Lb, 0, 1.25)[..., None]
+    nuevo = np.clip(t * k + 0.06 * np.maximum(k - 1, 0), 0, 1)
+    out = a * (1 - w[..., None]) + nuevo * w[..., None]
+    return Image.fromarray((out * 255).astype(np.uint8))
+
+
 def caja(c, b):
     (x0, x1), (y0, y1), (z0, z1) = b
     az = np.abs(c[:, 2])
     return (c[:, 0] > x0) & (c[:, 0] < x1) & (c[:, 1] > y0) & (c[:, 1] < y1) & (az > z0) & (az < z1)
+
+
+def colorear(mod, base, P, UV, F, rueda, faro, luz, c):
+    for n, col in enumerate(COLORES, 1):
+        if ORDEN[(n - 1) % 4] == mod:
+            pintar(base, P, UV, F, rueda, faro, luz, c, col).save(f'auto/pintura{n}.jpg', quality=90)
 
 
 def main(carpeta):
@@ -192,7 +243,6 @@ def main(carpeta):
         luz = caja(c, LUZ) & (rueda < 0)
         os.makedirs(f'auto/{mod}', exist_ok=True)
         # texturas
-        base.save(f'auto/{mod}/base.jpg', quality=90)
         if nort is not None: nort.resize((1024, 1024), Image.LANCZOS).save(f'auto/{mod}/normal.jpg', quality=92)
         if mrt is not None: mrt.resize((1024, 1024), Image.LANCZOS).save(f'auto/{mod}/mr.jpg', quality=90)
         T = base.size[0]
@@ -228,6 +278,7 @@ def main(carpeta):
                      'faroX': round(float(np.abs(cf[:, 0]).mean()), 1),
                      'punta': round(float(PQ[:, 2].max()), 2), 'triangulos_vertices': d}
         print(mod, json.dumps(info[mod]), flush=True)
+        colorear(mod, base, P, UV, F, rueda, faro, luz, c)
     json.dump(info, open('auto/modelos.json', 'w'), indent=1)
 
 

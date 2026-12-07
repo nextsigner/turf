@@ -52,24 +52,22 @@ Item {
     property real tGanador: -1                  // tCarrera cuando cruzó el ganador
     readonly property real metrosPorUnidad: 4.6 / 109           // el auto mide 109 unidades (4,6 m)
     readonly property real velBase: 810         // unidades por segundo (1350 bajado un 40 %)
-    // 12 autos de 4 modelos (Auto.qml): 1, 5, 9 Golf; 2, 6, 10 sedán blanco; 3, 7, 11 sedán
-    // plateado; 4, 8, 12 Jetta. Los colores son los de las texturas (herramientas/glb_auto.py).
+    // 12 autos de 4 modelos (Auto.qml): 1, 5, 9 sedán (auto1); 2, 6, 10 Golf (auto2);
+    // 3, 7, 11 Jetta (auto3); 4, 8, 12 sedán (auto4). (El negro de la tabla es un poco más
+    // claro que el de la pintura, para que se vea sobre el fondo oscuro.) Los colores son los de las texturas (herramientas/glb_auto.py).
     readonly property var nombres: ["Rojo", "Azul", "Verde", "Amarillo", "Rosa", "Blanco",
                                     "Naranja", "Violeta", "Celeste", "Gris", "Negro", "Bordó"]
-    readonly property var colores: ["#d01818", "#1848d0", "#18a030", "#f0c800", "#ff5ab4", "#f0f0f0",
-                                    "#f07010", "#7a28c0", "#40b8f0", "#8a9098", "#26292c", "#7a1028"]
+    readonly property var colores: ["#c81414", "#1840c8", "#149028", "#f0c000", "#ff5aac", "#f0f0f0",
+                                    "#f06808", "#6a20b8", "#38b0f0", "#8a9098", "#202226", "#6e0c22"]
     property var enCarrera: [1, 2, 3, 4, 5]     // número de auto en cada carril (0..4, el 0 es el de adentro)
     readonly property int ganadorNum: orden.length > 0 ? enCarrera[orden[0]] : 0
     readonly property int segundoNum: orden.length > 1 ? enCarrera[orden[1]] : 0
     function nombreDe(n) { return nombres[n - 1] }
-    readonly property bool pruebaModelos: true    // (sacar cuando estén elegidos los colores)
     function sortear() {
         // 5 de los 12 autos, en carriles mezclados
         let a = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         for (let i = a.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); let t = a[i]; a[i] = a[j]; a[j] = t }
         enCarrera = a.slice(0, 5)
-        // PRUEBA de los modelos nuevos: uno de cada uno (1 a 4) y el 5 repite el primero
-        if (pruebaModelos) { let b = [1, 2, 3, 4, 5]; for (let i = 4; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); let t = b[i]; b[i] = b[j]; b[j] = t } enCarrera = b }
         // día, atardecer, noche o nublado, y el circuito: los elegidos en el menú, o al azar
         cielo = cieloFijo >= 0 ? cieloFijo : Math.floor(Math.random() * 4)
         nPista = pistaFija >= 0 ? pistaFija : Math.floor(Math.random() * Circuitos.pistas.length)
