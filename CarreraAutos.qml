@@ -1299,8 +1299,6 @@ Item {
 
     // ---------- Tabla fija: jugadores de esta carrera (filas y columnas, tipo planilla) ----------
     // Jugador | Fichas (las que le quedan) | Auto (votado en esta carrera) | Monto (apostado)
-    TextMetrics { id: medida; font.bold: true; font.pixelSize: r.fs }
-    function anchoTexto(t) { medida.text = t; return medida.advanceWidth }
     Rectangle {
         id: tablaJugadores
         z: 20
@@ -1310,15 +1308,28 @@ Item {
         anchors.topMargin: r.fs * 0.4
         // anchos de las columnas
         readonly property real pad: r.fs * 0.4
-        readonly property real c0: Math.max.apply(null, [r.anchoTexto("Jugador")].concat(r.enLinea.map(n => r.anchoTexto(n)))) + pad * 2
-        readonly property real c1: r.anchoTexto("Fichas") + pad * 2
-        readonly property real c2: Math.max(r.anchoTexto("Auto"), r.fs * 2.6) + pad * 2
-        readonly property real c3: r.anchoTexto("Monto") + pad * 2
+        // ancho variable: el del nombre más largo (medido con textos ocultos iguales a los de la tabla)
+        readonly property real c0: Math.ceil(medidaNombres.width) + pad * 2 + 2
+        readonly property real c1: Math.ceil(Math.max(mFichas.implicitWidth, r.fs * 2.4)) + pad * 2 + 2
+        readonly property real c2: Math.ceil(Math.max(mNumero.implicitWidth, r.fs * 2.6)) + pad * 2 + 2
+        readonly property real c3: Math.ceil(Math.max(mMonto.implicitWidth, r.fs * 2.4)) + pad * 2 + 2
         readonly property real alto: r.fs * 1.7
         width: colJug.width + 4
         height: colJug.height + 4
         color: "#e8000000"
         border.color: "white"; border.width: 2
+        Column {
+            id: medidaNombres
+            visible: false
+            Text { id: mFichas; visible: false; text: "Fichas"; font.bold: true; font.pixelSize: r.fs }
+            Text { id: mNumero; visible: false; text: "Auto"; font.bold: true; font.pixelSize: r.fs }
+            Text { id: mMonto; visible: false; text: "Monto"; font.bold: true; font.pixelSize: r.fs }
+            Text { text: "Jugador"; font.bold: true; font.pixelSize: r.fs }
+            Repeater {
+                model: r.enLinea
+                delegate: Text { required property string modelData; text: modelData; font.bold: true; font.pixelSize: r.fs }
+            }
+        }
         Column {
             id: colJug
             x: 2; y: 2
