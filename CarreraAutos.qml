@@ -482,7 +482,9 @@ Item {
                     let q = r.qs[index], d = Math.hypot(q.x - r.camX, q.z - r.camZ)
                     let v = 0.06 + 0.36 * Math.max(0, Math.min(1, 1 - d / 1700))
                     // al cambiar de marcha (sin acelerar un instante) baja
-                    return v * (r.cortes[index] > 0 ? 0.55 : 1) * (0.75 + 0.25 * r.rpms[index]) * (r.escalaTiempo < 0.9 ? 0.45 : 1)
+                    // (en la vista libre: ralentí bajito; sube con las vueltas cuando acelera)
+                    let libre = r.vistaLibre ? 0.55 + 0.6 * (r.rpms[index] - 0.3) : 1
+                    return v * libre * (r.cortes[index] > 0 ? 0.55 : 1) * (0.75 + 0.25 * r.rpms[index]) * (r.escalaTiempo < 0.9 ? 0.45 : 1)
                 }
             }
         }
@@ -500,7 +502,8 @@ Item {
                 volume: {
                     if (r.qs.length !== 5) return 0.5
                     let q = r.qs[index], d = Math.hypot(q.x - r.camX, q.z - r.camZ)
-                    return Math.min(1, 0.3 + 0.8 * Math.max(0, Math.min(1, 1 - d / 1700)))   // fuerte: por encima de la música
+                    let g = r.vistaLibre ? r.fundidoCorte[index] : 1       // al terminar un corte se apaga suave
+                    return g * Math.min(1, 0.3 + 0.8 * Math.max(0, Math.min(1, 1 - d / 1700)))   // fuerte: por encima de la música
                 }
             }
         }
@@ -509,6 +512,9 @@ Item {
     QtObject {
         id: motor
         function todos(inst, f) { for (let i = 0; i < 5; i++) { let m = inst.objectAt(i); if (m) f(m) } }
+        function ralenti() {
+            todos(motores, m => m.play()); desfasar.restart()
+        }
         function limitar() {
             todos(motores, m => m.stop()); todos(limitadores, m => m.play())
             desfasarCorte.restart()
@@ -523,22 +529,48 @@ Item {
         }
     }
     // vista libre (antes de largar): de vez en cuando un auto al azar pega un corte, de a uno
+    // (mientras tanto, todos los motores en ralentí; el que corta sube de vueltas y al terminar
+    // el corte se apaga suave y las vueltas bajan de a poco hasta el ralentí)
     property int aceleron: -1                    // auto que está sonando (-1 = ninguno)
+    property var fundidoCorte: [0, 0, 0, 0, 0]   // volumen del corte de cada auto (1 cortando, baja al terminar)
+    Timer {                                      // al entrar a la vista libre: motores en ralentí
+        interval: 300
+        running: r.vistaLibre
+        onTriggered: { r.rpms = [0.3, 0.3, 0.3, 0.3, 0.3]; r.marchas = [1, 1, 1, 1, 1]; r.cortes = [0, 0, 0, 0, 0]; motor.ralenti() }
+    }
+    FrameAnimation {
+        running: r.vistaLibre
+        onTriggered: {
+            let dt = Math.min(frameTime, 0.05), rp = r.rpms.slice(), fc = r.fundidoCorte.slice()
+            for (let i = 0; i < 5; i++) {
+                if (i === r.aceleron) { fc[i] = 1; rp[i] += (1 - rp[i]) * Math.min(1, dt * 8) }
+                else {
+                    if (fc[i] > 0) {
+                        fc[i] = Math.max(0, fc[i] - dt / 0.35)
+                        if (fc[i] === 0) { let m = limitadores.objectAt(i); if (m) m.stop() }
+                    }
+                    rp[i] += (0.3 - rp[i]) * Math.min(1, dt * 1.8)       // baja de vueltas de a poco
+                }
+            }
+            r.rpms = rp; r.fundidoCorte = fc
+        }
+    }
     Timer {
         id: acelerones
         running: r.vistaLibre
         interval: 2000
         onRunningChanged: {
             if (!running && r.aceleron >= 0) { let m = limitadores.objectAt(r.aceleron); if (m) m.stop(); r.aceleron = -1 }
+            if (!running) r.fundidoCorte = [0, 0, 0, 0, 0]
             if (running) interval = 1200 + Math.random() * 1500
         }
         onTriggered: {
             if (r.aceleron >= 0) {
-                let m = limitadores.objectAt(r.aceleron); if (m) m.stop()
-                r.aceleron = -1
+                r.aceleron = -1                                   // (se apaga suave: ver FrameAnimation)
                 interval = 1500 + Math.random() * 3000           // silencio hasta el próximo
             } else {
                 let i = Math.floor(Math.random() * 5), m = limitadores.objectAt(i)
+                let fc = r.fundidoCorte.slice(); fc[i] = 1; r.fundidoCorte = fc
                 if (m) { m.play(); if (m.duration > 0) m.position = Math.floor(Math.random() * m.duration) }
                 r.aceleron = i
                 interval = 700 + Math.random() * 1300            // cuánto dura el corte
@@ -622,7 +654,7 @@ Item {
     // el playbackRate cambia de a saltitos (cada 80 ms), no en cada cuadro
     Timer {
         interval: 80; repeat: true
-        running: r.estado === "cuenta" || r.estado === "carrera" || r.estado === "fin"
+        running: r.vistaLibre || r.estado === "cuenta" || r.estado === "carrera" || r.estado === "fin"
         onTriggered: r.rates = r.rpms.map(x => Math.round(Math.max(0.4, Math.min(1.6, x / 0.72)) * 50) / 50)
     }
     readonly property real frenadaMax: Math.max.apply(null, frenadas)
