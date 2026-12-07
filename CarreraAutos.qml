@@ -304,9 +304,52 @@ Item {
     }
     function girarCerca(yaw, ref) { return ref + ((yaw - ref) % 360 + 540) % 360 - 180 }
 
+    // ---------- Vista libre (antes de la cuenta de largada) ----------
+    // Mientras no largan (estado "eligiendo") se puede recorrer el circuito con el dedo:
+    // 1 dedo mueve, 2 dedos pellizcando hacen zoom, girándolos rotan y subiéndolos/bajándolos
+    // inclinan. Arranca en la vista de siempre; al empezar la cuenta vuelve a la de siempre.
+    readonly property bool vistaLibre: estado === "eligiendo"
+    property real libreX: 0                      // punto del piso que se mira
+    property real libreZ: 0
+    property real libreDist: camMin              // distancia de la cámara a ese punto
+    property real libreAz: 0                     // giro alrededor del punto (0 = desde el sur, como siempre)
+    property real libreElev: 52                  // inclinación (grados sobre el piso; 52 = la de siempre)
+    // límites del circuito (para no irse lejos)
+    readonly property var limites: {
+        let a = circ.CX, b = circ.CZ, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9
+        for (let k = 0; k < a.length; k++) { x0 = Math.min(x0, a[k]); x1 = Math.max(x1, a[k]); z0 = Math.min(z0, b[k]); z1 = Math.max(z1, b[k]) }
+        return { x0: x0 - 400, x1: x1 + 400, z0: z0 - 400, z1: z1 + 400 }
+    }
+    function libreReiniciar() {
+        let p = puntoCam(camS)
+        libreX = p.x; libreZ = p.z; libreDist = camMin; libreAz = 0; libreElev = 52
+    }
+    function vistaLibreCalc() {
+        let a = libreAz * Math.PI / 180, e = libreElev * Math.PI / 180
+        return vistaHacia(libreX + libreDist * Math.cos(e) * Math.sin(a), 20 + libreDist * Math.sin(e),
+                          libreZ + libreDist * Math.cos(e) * Math.cos(a), libreX, 20, libreZ)
+    }
+    function libreMover(dx, dy) {               // dx, dy en píxeles de pantalla
+        let k = libreDist / Math.max(1, height) * 1.25
+        let a = libreAz * Math.PI / 180, kv = k / Math.max(0.35, Math.sin(libreElev * Math.PI / 180))
+        // derecha de la cámara = (cos a, -sin a); adelante (hacia donde mira, en el piso) = (-sin a, -cos a)
+        let nx = libreX - Math.cos(a) * dx * k - Math.sin(a) * dy * kv
+        let nz = libreZ + Math.sin(a) * dx * k - Math.cos(a) * dy * kv
+        libreX = Math.max(limites.x0, Math.min(limites.x1, nx))
+        libreZ = Math.max(limites.z0, Math.min(limites.z1, nz))
+        aplicarCamara()
+    }
+    onVistaLibreChanged: { libreReiniciar(); camSuave = null; aplicarCamara() }
+
     // antes de largar, si cambia el tamaño (se gira el celular), la cámara se acomoda
     onCamMinChanged: if (estado === "eligiendo" || estado === "cuenta") { camDist = camMin; aplicarCamara() }
     function aplicarCamara(dt) {
+        if (vistaLibre) {
+            let w = vistaLibreCalc()
+            camSuave = null
+            camX = w.x; camY = w.y; camZ = w.z; camYaw = w.yaw; camPitch = w.pitch
+            return
+        }
         let v = vistaSeguir(camS, camDist)
         let kb = camBordo * camBordo * (3 - 2 * camBordo)          // entra y sale suave
         // (el giro a bordo viene "desenrollado" y puede estar una o más vueltas lejos del de la
@@ -394,6 +437,7 @@ Item {
     Component.onCompleted: {
         try { voz = Qt.createQmlObject('import QtTextToSpeech; TextToSpeech { }', r, "voz") } catch (e) { voz = null }
         sortear()
+        libreReiniciar()
         aplicarCamara()
     }
 
@@ -620,6 +664,7 @@ Item {
         camS = 0; camDist = camMin; bordo = false; bordoHecho = false; bordoT = 0; camBordo = 0; bordoVista = null; camSuave = null
         camaraMeta = false; camK = 0; camFoco = 0
         tCarrera = 0; kVel = 1; escalaTiempo = 1; tGanador = -1
+        libreReiniciar()
         aplicarCamara()
         estado = "eligiendo"
     }
@@ -1172,6 +1217,54 @@ Item {
                 z: q.z
                 eulerRotation.y: q.yaw
                 giro: r.giros[index]
+            }
+        }
+    }
+
+    // gestos de la vista libre (abajo de los textos y botones, que se declaran después)
+    Item {
+        anchors.fill: parent
+        enabled: r.vistaLibre
+        // 1 dedo: mover
+        DragHandler {
+            id: arrastre
+            target: null
+            maximumPointCount: 1
+            property point ant: Qt.point(0, 0)
+            onActiveChanged: ant = Qt.point(0, 0)
+            onTranslationChanged: {
+                if (!active) return
+                r.libreMover(translation.x - ant.x, translation.y - ant.y)
+                ant = translation
+            }
+        }
+        // 2 dedos: zoom (pellizcar), rotar (girar) e inclinar (subir/bajar los dos)
+        PinchHandler {
+            id: pellizco
+            target: null
+            minimumPointCount: 2
+            maximumPointCount: 2
+            property real dist0: 0
+            property real az0: 0
+            property real elev0: 0
+            onActiveChanged: if (active) { dist0 = r.libreDist; az0 = r.libreAz; elev0 = r.libreElev }
+            function gesto() {
+                if (!active) return
+                r.libreDist = Math.max(120, Math.min(4500, dist0 / Math.max(0.05, activeScale)))
+                r.libreAz = az0 + activeRotation
+                r.libreElev = Math.max(8, Math.min(89, elev0 + activeTranslation.y * 0.25))
+                r.aplicarCamara()
+            }
+            onActiveScaleChanged: gesto()
+            onActiveRotationChanged: gesto()
+            onActiveTranslationChanged: gesto()
+        }
+        // rueda del mouse (en la PC): zoom
+        WheelHandler {
+            target: null
+            onWheel: (ev) => {
+                r.libreDist = Math.max(120, Math.min(4500, r.libreDist * (ev.angleDelta.y > 0 ? 0.88 : 1.14)))
+                r.aplicarCamara()
             }
         }
     }
