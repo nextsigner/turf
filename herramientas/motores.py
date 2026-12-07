@@ -1,0 +1,109 @@
+# Sonidos de la carrera de autos (síntesis propia, sin grabaciones):
+#   sonidos/motor1.wav .. motor5.wav   un motor distinto por carril, en loop, con cambios de marcha
+#   sonidos/gomas.wav                  chirrido de neumáticos patinando, en loop
+# Uso, desde la raíz del repo:  python3 herramientas/motores.py
+#
+# Cada motor: explosiones de los cilindros (un pulso por explosión, con frecuencia según las
+# vueltas) que pasan por las resonancias del escape, más ruido de admisión. Las vueltas suben
+# en cada marcha y caen al cambiar. Cada uno tiene otra cantidad de cilindros, otro escape y
+# otro largo de loop, así nunca suenan todos iguales ni a la vez.
+import numpy as np, wave
+from scipy.signal import butter, lfilter, iirpeak
+SR = 22050
+rng = np.random.default_rng(11)
+
+
+def guardar(ruta, x):
+    x = x / (np.abs(x).max() * 1.05)
+    with wave.open(ruta, 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR)
+        w.writeframes((x * 32767).astype('<i2').tobytes())
+
+
+def filtro(x, fc, tipo, orden=2):
+    b, a = butter(orden, np.array(fc) / (SR / 2), tipo); return lfilter(b, a, x)
+
+
+def resonar(x, f, q, g):
+    b, a = iirpeak(f / (SR / 2), q); return lfilter(b, a, x) * g
+
+
+def perfil_rpm(n, marchas, rpm0, rpm1, caida):
+    """Vueltas por segundo a lo largo del loop: sube en cada marcha y cae al cambiar.
+    Empieza y termina igual (así el loop no salta)."""
+    t = np.linspace(0, 1, n, endpoint=False)
+    largo = rng.uniform(0.8, 1.2, marchas); largo /= largo.sum()
+    bordes = np.concatenate([[0], np.cumsum(largo)])
+    rpm = np.zeros(n)
+    for k in range(marchas):
+        m = (t >= bordes[k]) & (t < bordes[k + 1])
+        u = (t[m] - bordes[k]) / (bordes[k + 1] - bordes[k])
+        sube = u ** 0.75                                   # sube parejo (al principio un poco más rápido)
+        rpm[m] = rpm0 + (rpm1 - rpm0) * sube
+        # el cambio: un instante sin aceleración donde cae
+        corte = u > 0.97
+        rpm[m] = np.where(corte, rpm[m] - (rpm1 - rpm0) * caida * (u - 0.97) / 0.03, rpm[m])
+    # suavizado (que no haya escalones)
+    k = int(0.04 * SR); rpm = np.convolve(np.concatenate([rpm[-k:], rpm, rpm[:k]]), np.ones(k) / k, 'same')[k:-k]
+    return rpm / 60
+
+
+def motor(segundos, cil, rpm0, rpm1, marchas, resonancias, desparejo, aspereza, silbido=0.0):
+    n = int(segundos * SR)
+    vps = perfil_rpm(n, marchas, rpm0, rpm1, 0.45)
+    fexp = vps * cil / 2                                    # explosiones por segundo (4 tiempos)
+    fase = np.cumsum(fexp) / SR
+    # pulsos: uno cada vez que la fase pasa un entero; cada cilindro con su fuerza
+    idx = np.nonzero(np.diff(np.floor(fase)) > 0)[0] + 1
+    pulsos = np.zeros(n)
+    fuerza = 1 + desparejo * rng.uniform(-1, 1, cil)
+    for j, i in enumerate(idx):
+        pulsos[i] = fuerza[j % cil] * (1 + 0.08 * rng.standard_normal())
+    # cada explosión: un golpe corto (decae en ~3 ms) que excita el escape
+    golpe = np.exp(-np.arange(int(0.004 * SR)) / (0.0012 * SR))
+    x = np.convolve(pulsos, golpe)[:n]
+    y = sum(resonar(x, f, q, g) for f, q, g in resonancias)
+    y += filtro(x, 900, 'low') * 0.8
+    # admisión y mecánica: ruido que sigue a las explosiones
+    ruido = filtro(rng.standard_normal(n), [500, 4000], 'band') * (0.4 + 0.6 * (vps - vps.min()) / np.ptp(vps))
+    y = y / np.abs(y).max() + ruido * aspereza * 0.45
+    if silbido:                                              # turbo: silbido agudo que sigue a las vueltas
+        y += silbido * np.sin(2 * np.pi * np.cumsum(vps * 38) / SR) * ((vps - vps.min()) / np.ptp(vps)) ** 2
+    y = np.tanh(y * 1.6)
+    y = filtro(y, 5500, 'low')
+    k = int(0.08 * SR)                                       # unión del loop
+    y[:k] = y[:k] * np.linspace(0, 1, k) + y[-k:] * np.linspace(1, 0, k)
+    return y[:n - k]
+
+
+def gomas(segundos=2.0):
+    """Chirrido: ruido angosto alrededor de 1,1-2,4 kHz que tiembla (las gomas agarran y sueltan)."""
+    n = int(segundos * SR); t = np.arange(n) / SR
+    y = np.zeros(n)
+    for f0, q, g in ((1150, 9, 1.0), (1700, 12, 0.8), (2350, 14, 0.5)):
+        mod = f0 * (1 + 0.04 * np.sin(2 * np.pi * 7.3 * t + rng.uniform(0, 6)))
+        # banda angosta: ruido modulado por una portadora que sigue a mod
+        ph = 2 * np.pi * np.cumsum(mod) / SR
+        env = filtro(rng.standard_normal(n), 140, 'low'); env /= np.abs(env).max()
+        tono = np.sin(ph) * (0.5 + 0.5 * env)
+        banda = resonar(rng.standard_normal(n), f0, q * 2.5, 1.0); banda /= np.abs(banda).max()
+        y += g * (0.45 * tono + 0.55 * banda)
+    y += filtro(rng.standard_normal(n), [800, 5000], 'band') * 0.2        # roce
+    temblor = 0.75 + 0.25 * np.sin(2 * np.pi * 11 * t) * np.sin(2 * np.pi * 2.3 * t)
+    y *= temblor
+    k = int(0.1 * SR); y[:k] = y[:k] * np.linspace(0, 1, k) + y[-k:] * np.linspace(1, 0, k)
+    return np.tanh(y[:n - k] * 1.3)
+
+
+if __name__ == '__main__':
+    # (segundos, cilindros, rpm desde, rpm hasta, marchas, resonancias del escape, desparejo, aspereza, turbo)
+    motores = [
+        (5.3, 4, 4200, 7600, 3, [(180, 4, 1.0), (520, 6, 0.6), (1400, 8, 0.3)], 0.08, 0.30, 0.0),   # 4 cilindros, agudo
+        (6.1, 8, 3200, 6400, 3, [(95, 3, 1.2), (260, 5, 0.7), (700, 6, 0.3)], 0.35, 0.20, 0.0),     # V8 grave, burbujeante
+        (6.8, 6, 3800, 7200, 4, [(140, 4, 1.0), (430, 6, 0.6), (1100, 7, 0.3)], 0.10, 0.25, 0.12),  # 6 cilindros turbo
+        (5.7, 4, 4500, 8200, 3, [(210, 5, 0.9), (650, 7, 0.7), (1800, 9, 0.35)], 0.15, 0.40, 0.0),  # 4 cilindros chillón
+        (7.4, 5, 3600, 6900, 4, [(120, 4, 1.1), (360, 5, 0.6), (950, 7, 0.3)], 0.20, 0.25, 0.06),   # 5 cilindros
+    ]
+    for i, m in enumerate(motores, 1):
+        guardar(f'sonidos/motor{i}.wav', motor(*m)); print('motor', i)
+    guardar('sonidos/gomas.wav', gomas()); print('gomas')

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQml
 import QtQuick3D
 import QtMultimedia
 import "circuito.js" as Circuitos
@@ -460,12 +461,54 @@ Item {
     function pitar(p) { p.stop(); p.play() }
     property int luces: 0              // 0 apagado, 1..3 rojas encendidas, 4 verde (largaron)
     Timer { id: apagarSemaforo; interval: 1800; onTriggered: r.luces = 0 }
-    // ---------- Ruido de los motores durante la carrera (ver herramientas/motor.py) ----------
-    MediaPlayer {
+    // ---------- Motores y gomas durante la carrera (ver herramientas/motores.py) ----------
+    // Un motor distinto por carril (5 sonidos: 4, 6, 8 y 5 cilindros, con cambios de marcha y
+    // loops de distinto largo); cada uno suena más fuerte cuanto más cerca está ese auto de la
+    // cámara. Las gomas chirrían cuando sale humo (al frenar fuerte y al largar).
+    Instantiator {
+        id: motores
+        model: 5
+        delegate: MediaPlayer {
+            required property int index
+            source: Qt.resolvedUrl("sonidos/motor" + (index + 1) + ".wav")
+            loops: MediaPlayer.Infinite
+            audioOutput: AudioOutput {
+                device: salida.device
+                volume: {
+                    if (r.qs.length !== 5) return 0.2
+                    let q = r.qs[index], d = Math.hypot(q.x - r.camX, q.z - r.camZ)
+                    let v = 0.06 + 0.36 * Math.max(0, Math.min(1, 1 - d / 1700))
+                    return v * (r.escalaTiempo < 0.9 ? 0.45 : 1)
+                }
+            }
+        }
+    }
+    // (motor.play() / motor.stop() prenden y apagan los 5 y el chirrido)
+    QtObject {
         id: motor
-        source: Qt.resolvedUrl("sonidos/motor.wav")
+        function play() {
+            for (let i = 0; i < 5; i++) { let m = motores.objectAt(i); if (m) m.play() }
+            gomas.play(); desfasar.restart()
+        }
+        function stop() {
+            for (let i = 0; i < 5; i++) { let m = motores.objectAt(i); if (m) m.stop() }
+            gomas.stop()
+        }
+    }
+    // que no arranquen todos los motores en el mismo punto del loop
+    Timer {
+        id: desfasar; interval: 120
+        onTriggered: for (let i = 0; i < 5; i++) { let m = motores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) }
+    }
+    readonly property real frenadaMax: Math.max.apply(null, frenadas)
+    MediaPlayer {
+        id: gomas
+        source: Qt.resolvedUrl("sonidos/gomas.wav")
         loops: MediaPlayer.Infinite
-        audioOutput: AudioOutput { device: salida.device; volume: r.escalaTiempo < 0.9 ? 0.2 : 0.45 }
+        audioOutput: AudioOutput {
+            device: salida.device
+            volume: r.estado === "carrera" ? Math.min(1, r.frenadaMax * 1.3) * 0.7 * (r.escalaTiempo < 0.9 ? 0.5 : 1) : 0
+        }
     }
 
     // ---------- Voz (si Runik tiene Qt Text to Speech) ----------
@@ -818,11 +861,13 @@ Item {
         for (let i = 0; i < 5; i++) {
             pc[i] -= dt
             let enCambio = Math.abs(d[i] - desvioCarril(c[i])) > 2
-            if (!enCambio && orden.length < 5) {
+            // curva que viene: hacia qué lado está la cuerda (+1 = carriles altos, -1 = bajos, 0 = recta)
+            let kAd = curva(s[i] + 260)
+            let adentro = Math.abs(kAd) > 1 / 1100 ? (kAd > 0 ? 1 : -1) : 0
+            // en las rectas no cambian de carril (solo en las curvas o justo antes de una)
+            let enRecta = adentro === 0 && Math.abs(curva(s[i])) <= 1 / 1300
+            if (!enCambio && orden.length < 5 && !enRecta) {
                 let ad = adelante(i, s, d)
-                // curva que viene: hacia qué lado está la cuerda (+1 = carriles altos, -1 = bajos, 0 = recta)
-                let kAd = curva(s[i] + 260)
-                let adentro = Math.abs(kAd) > 1 / 1100 ? (kAd > 0 ? 1 : -1) : 0
                 // lo frena el de adelante (o lo alcanza): busca pasar por un costado
                 let trabado = ad.k >= 0 && ad.gap < largoAuto * 3.5 && (v[i] > v[ad.k] * 0.99 || ad.gap < distSegura + 25)
                 // antes de una curva quiere tomar la cuerda

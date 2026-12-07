@@ -1,4 +1,5 @@
 # Ruido de motores para la carrera (síntesis propia): varios motores a fondo, en un loop de 3 s.
+# (ya no se usa: ver herramientas/motores.py)
 # Uso: python3 herramientas/motor.py sonidos/motor.wav
 import numpy as np, wave, sys
 from scipy.signal import butter, lfilter
