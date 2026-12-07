@@ -47,13 +47,13 @@ Node {
 
     // calidad alta: luz baja de verdad. Una SpotLight a la altura de los faros, angosta y muy
     // brillante, inclinada hacia abajo de modo que el borde de arriba del cono quede apenas debajo
-    // de la horizontal (-1°): ilumina el asfalto hasta unos 35 m adelante y la parte baja de los
+    // de la horizontal (-2°): ilumina el asfalto hasta unos 17 m adelante y la parte baja de los
     // autos de adelante, con el corte neto de una luz baja (el borde casi no se difumina).
-    // coneAngle es de borde a borde: 34° => de -1° a -35° bajo la horizontal al inclinarla 18°.
+    // coneAngle es de borde a borde: 34° => de -2° a -36° bajo la horizontal al inclinarla 19°.
     SpotLight {
         visible: a.luzReal && a.faros > 0.5
         position: Qt.vector3d(0, a.m.faroY, a.m.punta - 2)
-        eulerRotation: Qt.vector3d(-18, 180, 0)        // la SpotLight mira a -Z: se gira 180° y se baja 18°
+        eulerRotation: Qt.vector3d(-19, 180, 0)        // la SpotLight mira a -Z: se gira 180° y se baja 19°
         color: "#fff4dc"
         brightness: 7 * a.faros
         coneAngle: 34

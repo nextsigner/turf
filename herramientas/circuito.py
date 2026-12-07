@@ -118,7 +118,9 @@ def cinta(p, o0, o1, y, paso=10, s0=None, s1=None, escU=None, escV=None):
                            (sv - sv[0]) / escV if escV else sv * 0], 1))
     Pv = np.vstack(Pv); U = np.vstack(U); N = np.tile([0, 1, 0], (len(Pv), 1))
     m = len(sv); i = np.arange(m - 1)
-    F = np.vstack([np.stack([i, m + i, i + 1], 1), np.stack([i + 1, m + i, m + i + 1], 1)])
+    # orden de los vértices: antihorario visto desde el lado de la normal (si no, con NoCulling
+    # Qt toma esa cara como la de atrás, da vuelta la normal y la luz no la ilumina)
+    F = np.vstack([np.stack([i, i + 1, m + i], 1), np.stack([i + 1, m + i + 1, m + i], 1)])
     return Pv, N, U, F
 
 
@@ -129,7 +131,9 @@ def pared(p, o, y0, y1, s0, s1, paso=20):
     Pv = np.vstack([np.stack([xs + nx * o, np.full(len(sv), yy), zs + nz * o], 1) for yy in (y0, y1)])
     N = np.vstack([np.stack([nx * sg, 0 * nx, nz * sg], 1)] * 2)
     m = len(sv); i = np.arange(m - 1)
-    F = np.vstack([np.stack([i, m + i, i + 1], 1), np.stack([i + 1, m + i, m + i + 1], 1)])
+    # orden de los vértices: antihorario visto desde el lado de la normal (si no, con NoCulling
+    # Qt toma esa cara como la de atrás, da vuelta la normal y la luz no la ilumina)
+    F = np.vstack([np.stack([i, i + 1, m + i], 1), np.stack([i + 1, m + i + 1, m + i], 1)])
     return Pv, N, np.zeros((len(Pv), 2)), F
 
 
