@@ -1298,7 +1298,7 @@ Item {
     }
 
     // ---------- Tabla fija: jugadores de esta carrera (filas y columnas, tipo planilla) ----------
-    // Jugador | Fichas (las que le quedan) | Auto (votado en esta carrera) | Monto (apostado)
+    // Jugador | Fichas (las que le quedan) | Auto (votado en esta carrera) | Monto (apostado) | Puesto (en la carrera en curso)
     Rectangle {
         id: tablaJugadores
         z: 20
@@ -1313,6 +1313,7 @@ Item {
         readonly property real c1: Math.ceil(Math.max(mFichas.implicitWidth, r.fs * 2.4)) + pad * 2 + 2
         readonly property real c2: Math.ceil(Math.max(mNumero.implicitWidth, r.fs * 2.6)) + pad * 2 + 2
         readonly property real c3: Math.ceil(Math.max(mMonto.implicitWidth, r.fs * 2.4)) + pad * 2 + 2
+        readonly property real c4: Math.ceil(Math.max(mPuesto.implicitWidth, r.fs * 2.4)) + pad * 2 + 2
         readonly property real alto: r.fs * 1.7
         width: colJug.width + 4
         height: colJug.height + 4
@@ -1324,6 +1325,7 @@ Item {
             Text { id: mFichas; visible: false; text: "Fichas"; font.bold: true; font.pixelSize: r.fs }
             Text { id: mNumero; visible: false; text: "Auto"; font.bold: true; font.pixelSize: r.fs }
             Text { id: mMonto; visible: false; text: "Monto"; font.bold: true; font.pixelSize: r.fs }
+            Text { id: mPuesto; visible: false; text: "Puesto"; font.bold: true; font.pixelSize: r.fs }
             Text { text: "Jugador"; font.bold: true; font.pixelSize: r.fs }
             Repeater {
                 model: r.enLinea
@@ -1339,6 +1341,7 @@ Item {
                 Celda { ancho: tablaJugadores.c1; texto: "Fichas"; titulo: true }
                 Celda { ancho: tablaJugadores.c2; texto: "Auto"; titulo: true }
                 Celda { ancho: tablaJugadores.c3; texto: "Monto"; titulo: true }
+                Celda { ancho: tablaJugadores.c4; texto: "Puesto"; titulo: true }
             }
             Repeater {
                 model: r.enLinea
@@ -1365,11 +1368,18 @@ Item {
                         texto: ap ? String(ap.monto) : (montoVotado !== undefined ? (montoVotado === "todo" ? "Todo" : montoVotado) : "—")
                         color2: ap ? "white" : "#909090"        // gris: votado pero sin apuesta válida
                     }
+                    Celda {
+                        // puesto actual del votado en la carrera en curso (y el final, al terminar)
+                        readonly property int puesto: votado !== undefined && (r.estado === "carrera" || r.estado === "fin")
+                                                      ? r.posiciones.indexOf(votado) + 1 : 0
+                        ancho: tablaJugadores.c4; texto: puesto > 0 ? puesto + "º" : "—"
+                        color2: puesto === 1 ? "#80ff80" : "white"
+                    }
                 }
             }
             Rectangle {
                 visible: r.enLinea.length === 0
-                width: tablaJugadores.c0 + tablaJugadores.c1 + tablaJugadores.c2 + tablaJugadores.c3
+                width: tablaJugadores.c0 + tablaJugadores.c1 + tablaJugadores.c2 + tablaJugadores.c3 + tablaJugadores.c4
                 height: tablaJugadores.alto
                 color: "transparent"; border.color: "#808080"; border.width: 1
                 Text {

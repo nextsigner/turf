@@ -57,8 +57,10 @@ WhatsApp se ve en el menú y abajo en cada carrera.
    llaman igual, al segundo se le agrega un número). Se puede cambiar el voto hasta la largada.
 3. A la izquierda de la pantalla hay una **tabla fija**, con filas y columnas como una
    planilla: **Jugador**, **Fichas** (las que le quedan), **Caballo** (o **Auto**) votado en
-   esta carrera, con su color, y **Monto** apostado (en gris si lo votó pero la apuesta no vale,
-   por ejemplo porque no le alcanzan las fichas; "—" si todavía no votó). Están en la carrera
+   esta carrera, con su color, **Monto** apostado (en gris si lo votó pero la apuesta no vale,
+   por ejemplo porque no le alcanzan las fichas; "—" si todavía no votó) y **Puesto**: en qué
+   puesto va el votado durante la carrera (en verde si va primero) y el final, al terminar.
+   Están en la carrera
    los que votaron en ella y los que apostaron en la anterior. Si a alguien no le
    alcanzan las fichas, se avisa arriba en la pantalla.
 4. Cuando apostaron todos hay una pausa de 5 segundos para corregir
