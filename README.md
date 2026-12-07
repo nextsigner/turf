@@ -12,8 +12,10 @@ Al iniciar pregunta cuál jugar:
 
 - **🐎 Carrera de caballos** (la de [Nico](https://github.com/nextsigner/Nico)): de 10 caballos
   corren 5 en una pista recta de 1700 m. Dura 25 segundos.
-- **🏎 Carrera de autos**: de 12 autos corren 5 en un circuito con la forma del
-  **Autódromo Óscar y Juan Gálvez**, a 2 vueltas. Dura alrededor de 1 minuto.
+- **🏎 Carrera de autos**: de 12 autos corren 5. En cada carrera sale al azar uno de 3 circuitos:
+  - con la forma del **Autódromo Óscar y Juan Gálvez**, a 2 vueltas (alrededor de 1 minuto);
+  - un **óvalo**, con dos rectas y dos curvas amplias, a 2 vueltas (unos 32 segundos);
+  - una **recta** larga, de una sola pasada (unos 30 segundos, 1,3 km).
 
 En las dos gana uno al azar. El botón **☰ Menú** (abajo, con las apuestas abiertas) vuelve a
 la pantalla de elegir.
@@ -70,7 +72,8 @@ WhatsApp se ve en el menú y abajo en cada carrera.
    medio de la pantalla: una roja y dos amarillas con un pitido cada una, y todas verdes para largar).
    **▶ Largar** (en el celular) larga igual aunque falte alguien: el que no votó no juega esa carrera.
 5. En la de autos, arriba se ve en qué vuelta va el puntero (se anuncia cada vuelta y la
-   **última vuelta**) y a la derecha hay un mapa del circuito con los 5 autos.
+   **última vuelta**; en la recta, cuántos metros faltan) y a la derecha hay un mapa del circuito
+   con los 5 autos.
    Al final hay cámara lenta (0,4x): los últimos 2 segundos en caballos y el último en autos, y la cámara se pone horizontal sobre
    la línea de llegada.
 6. Al terminar aparece el orden de llegada y cuánto ganó o perdió cada uno.
@@ -161,11 +164,15 @@ ganador se dicen en el momento.
   carrocería pintada del color de cada auto (se cambian solo los píxeles claros y sin color, como
   la pintura, sin tocar ruedas ni ópticas), y `auto/<modelo>/luces.jpg`, solo con faros y luces
   traseras, para que brillen. Para recalcularlo: `python3 herramientas/glb_auto.py carpeta`, con
-  `golf.glb`, `sedan_blanco.glb`, `sedan_plateado.glb` y `jetta.glb` en esa carpeta. Circuito:
-  `herramientas/circuito.py` toma el trazado del Gálvez (puntos marcados a mano sobre el plano,
-  con las horquillas un poco abiertas para que entren los 5 carriles), lo alisa y genera
-  `circuito.js` (la línea central y el minimapa), `pista/` (asfalto, líneas, pianos, llegada,
-  gradas y techo), el público y los árboles. Una vuelta mide unos 830 m a escala del auto.
+  `golf.glb`, `sedan_blanco.glb`, `sedan_plateado.glb` y `jetta.glb` en esa carpeta. Circuitos:
+  `herramientas/circuito.py` genera los 3. Del Gálvez toma el trazado (puntos marcados a mano
+  sobre el plano, con las horquillas un poco abiertas para que entren los 5 carriles) y lo alisa;
+  el óvalo y la recta son geométricos. De cada uno genera su parte de `circuito.js` (la línea
+  central, la velocidad en cada punto, el camino de la cámara y el minimapa), `pista/<nombre>/`
+  (asfalto, líneas, pianos, llegada, gradas y techo), el público, las torres de luz y los árboles.
+  Una vuelta del Gálvez mide unos 830 m y la del óvalo unos 600 m, a escala del auto. La recta es
+  abierta: tiene pista antes de la largada (para la grilla) y después de la llegada (para frenar),
+  y su largo está calculado para que el ganador llegue a los 30 segundos.
   El avance de cada auto se mide sobre la línea central, así que ningún carril tiene ventaja.
   Los autos cambian de carril para pasar: si el de adelante los frena buscan un costado, y a
   veces cambian por gusto. Solo cambian si el carril de al lado está libre (nadie al lado ni

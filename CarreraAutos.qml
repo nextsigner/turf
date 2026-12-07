@@ -1,11 +1,12 @@
 import QtQuick
 import QtQuick3D
 import QtMultimedia
-import "circuito.js" as Circ
+import "circuito.js" as Circuitos
 
 // Carrera de autos: de 12 autos, en cada carrera corren 5 elegidos al azar y en
 // carriles mezclados. Circuito con la forma del Autódromo Óscar y Juan Gálvez, de 5 carriles
-// (circuito.js y pista/, ver herramientas/circuito.py); la carrera es a 2 vueltas.
+// (circuito.js y pista/, ver herramientas/circuito.py); la carrera es a 2 vueltas. En cada carrera
+// sale al azar ese circuito, un óvalo (2 vueltas) o una recta larga (una pasada, unos 30 s).
 // Cada auto cambia de velocidad al azar durante la carrera y tiene un remate final
 // propio, así que el ganador sale aleatorio. Las apuestas se hacen por WhatsApp.
 // Torneo: cada jugador empieza con 100 fichas; con 0 queda afuera ("PERDIÓ") y el
@@ -27,16 +28,20 @@ Item {
     // central del circuito: todos los carriles valen lo mismo.
     readonly property real anchoCarril: 50
     readonly property real medioAncho: 125
-    readonly property int vueltas: 2
-    readonly property real largoVuelta: Circ.largo            // unas 19700 unidades (830 m)
-    readonly property real largo: vueltas * largoVuelta     // 2 vueltas
+    // circuito de esta carrera (sale uno al azar en cada carrera, ver herramientas/circuito.py):
+    // 0 Gálvez y 1 óvalo, a 2 vueltas; 2 la recta, abierta, de una sola pasada (unos 30 s)
+    property int nPista: 0
+    readonly property var circ: Circuitos.pistas[nPista]
+    readonly property int vueltas: circ.vueltas
+    readonly property real largoVuelta: circ.largo            // una vuelta (en la recta: hasta la llegada)
+    readonly property real largo: vueltas * largoVuelta     // lo que hay que recorrer hasta la llegada
     readonly property real medioAuto: 54.5                  // del centro del auto a la trompa
     readonly property real radioRueda: 8.4             // radio de las ruedas (promedio de los 4 modelos)
-    // duración: lo que tardan en dar las vueltas a velBase, frenando en las curvas (Circ.TF), más
+    // duración: lo que tardan en dar las vueltas a velBase, frenando en las curvas (circ.TF), más
     // 1 s de la largada (unos 59 s). Un regulador ajusta la velocidad de todo el grupo (sin
     // cambiar quién va adelante) para que el puntero llegue en ese tiempo; como es el tiempo
     // natural, casi no la cambia. El último segundo real va en cámara lenta (0,4x).
-    readonly property real tiempoCarrera: vueltas * largoVuelta * Circ.TF / velBase + 1
+    readonly property real tiempoCarrera: vueltas * largoVuelta * circ.TF / velBase + 1
     readonly property real lento: 0.4
     property real tCarrera: 0                   // segundos de carrera (tiempo de juego)
     property real kVel: 1                       // multiplicador de velocidad del regulador
@@ -60,6 +65,7 @@ Item {
         for (let i = a.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); let t = a[i]; a[i] = a[j]; a[j] = t }
         enCarrera = a.slice(0, 5)
         cielo = Math.floor(Math.random() * 4)       // día, atardecer, noche o nublado, al azar
+        nPista = Math.floor(Math.random() * Circuitos.pistas.length)   // circuito al azar
     }
 
     property string estado: "eligiendo"         // eligiendo, cuenta, carrera, fin
@@ -197,37 +203,44 @@ Item {
         }
         return { k: k, gap: gap }
     }
+    // posición en las tablas del circuito para la distancia s de la largada (cerrado: se repite
+    // cada vuelta; abierto: las tablas empiezan en s = -s0 y no se repiten)
+    function indice(s, n) {
+        if (circ.abierta) return Math.max(0, Math.min(n - 1.0001, (s + circ.s0) / circ.paso))
+        return (((s % circ.largo) + circ.largo) % circ.largo) / circ.paso
+    }
+    function siguiente(i, n) { return circ.abierta ? Math.min(i + 1, n - 1) : (i + 1) % n }
     // punto de la línea central a una distancia s de la largada: {x, z, tx, tz} (t = dirección)
     function punto(s) {
-        let n = Circ.X.length
-        let u = (((s % Circ.largo) + Circ.largo) % Circ.largo) / Circ.paso
-        let i = Math.floor(u) % n, j = (i + 1) % n, f = u - Math.floor(u)
-        let tx = Circ.TX[i] + (Circ.TX[j] - Circ.TX[i]) * f, tz = Circ.TZ[i] + (Circ.TZ[j] - Circ.TZ[i]) * f
+        let n = circ.X.length
+        let u = indice(s, n)
+        let i = Math.floor(u) % n, j = siguiente(i, n), f = u - Math.floor(u)
+        let tx = circ.TX[i] + (circ.TX[j] - circ.TX[i]) * f, tz = circ.TZ[i] + (circ.TZ[j] - circ.TZ[i]) * f
         let m = Math.hypot(tx, tz) || 1
-        return { x: Circ.X[i] + (Circ.X[j] - Circ.X[i]) * f, z: Circ.Z[i] + (Circ.Z[j] - Circ.Z[i]) * f, tx: tx / m, tz: tz / m }
+        return { x: circ.X[i] + (circ.X[j] - circ.X[i]) * f, z: circ.Z[i] + (circ.Z[j] - circ.Z[i]) * f, tx: tx / m, tz: tz / m }
     }
     // factor de velocidad en el punto s del circuito (menos de 1 en curvas, más en rectas)
     function factorVel(s) {
-        let n = Circ.FV.length, u = (((s % Circ.largo) + Circ.largo) % Circ.largo) / Circ.paso
+        let n = circ.FV.length, u = indice(s, n)
         let i = Math.floor(u) % n, f = u - Math.floor(u)
-        return Circ.FV[i] + (Circ.FV[(i + 1) % n] - Circ.FV[i]) * f
+        return circ.FV[i] + (circ.FV[siguiente(i, n)] - circ.FV[i]) * f
     }
     // curvatura con signo en s (positiva = dobla a la izquierda)
     function curva(s) {
-        let n = Circ.KC.length, u = (((s % Circ.largo) + Circ.largo) % Circ.largo) / Circ.paso
+        let n = circ.KC.length, u = indice(s, n)
         let i = Math.floor(u) % n, f = u - Math.floor(u)
-        return Circ.KC[i] + (Circ.KC[(i + 1) % n] - Circ.KC[i]) * f
+        return circ.KC[i] + (circ.KC[siguiente(i, n)] - circ.KC[i]) * f
     }
     // por la cuerda (adentro de la curva) se recorre menos camino: avanza más; por afuera, menos
     // (se le resta la curvatura media, así en una vuelta entera ningún carril gana ni pierde:
     // la ventaja es solo para adelantar en las curvas)
-    readonly property real kcMedia: { let t = 0; for (let k = 0; k < Circ.KC.length; k++) t += Circ.KC[k]; return t / Circ.KC.length }
+    readonly property real kcMedia: { let t = 0; for (let k = 0; k < circ.KC.length; k++) t += circ.KC[k]; return t / circ.KC.length }
     function factorLinea(s, d) { return Math.max(0.85, Math.min(1.18, 1 + 0.3 * (curva(s) - kcMedia) * d)) }
     // punto del camino de la cámara (la línea central alisada): {x, z}
     function puntoCam(s) {
-        let n = Circ.CX.length, u = (((s % Circ.largo) + Circ.largo) % Circ.largo) / Circ.paso
-        let i = Math.floor(u) % n, j = (i + 1) % n, f = u - Math.floor(u)
-        return { x: Circ.CX[i] + (Circ.CX[j] - Circ.CX[i]) * f, z: Circ.CZ[i] + (Circ.CZ[j] - Circ.CZ[i]) * f }
+        let n = circ.CX.length, u = indice(s, n)
+        let i = Math.floor(u) % n, j = siguiente(i, n), f = u - Math.floor(u)
+        return { x: circ.CX[i] + (circ.CX[j] - circ.CX[i]) * f, z: circ.CZ[i] + (circ.CZ[j] - circ.CZ[i]) * f }
     }
     // posición y rumbo del centro del auto del carril i: {x, z, tx, tz, yaw}
     function posAuto(i, s) {
@@ -253,7 +266,7 @@ Item {
     }
     // último segundo: horizontal, desde el lado de adentro, sobre la línea de llegada (con las gradas atrás)
     function vistaMeta() {
-        let p = punto(0), nx = p.tz, nz = -p.tx
+        let p = punto(circ.meta), nx = p.tz, nz = -p.tx
         return vistaHacia(p.x - nx * 330, 38, p.z - nz * 330, p.x + nx * medioAncho, 22, p.z + nz * medioAncho)
     }
     // al terminar: de costado, adelante y arriba del ganador
@@ -777,7 +790,7 @@ Item {
         let vu = Math.min(vueltas, Math.floor(punta / largoVuelta) + 1)
         if (vu !== vueltaPuntero) {
             vueltaPuntero = vu
-            if (orden.length === 0) decir(vu === vueltas ? "¡Última vuelta!" : "Vuelta " + vu)
+            if (orden.length === 0 && vueltas > 1) decir(vu === vueltas ? "¡Última vuelta!" : "Vuelta " + vu)
         }
 
         // cámara: sigue al grupo de adelante y se aleja si se estiran. Cada auto pesa menos
@@ -806,12 +819,12 @@ Item {
         // cámara a bordo: una sola vez por carrera, más o menos al terminar la primera vuelta,
         // 5 s sobre el que va último
         bordoT += dtReal
-        let puntaS = Math.max.apply(null, s), listoBordo = !bordoHecho && puntaS > largoVuelta * 0.92
+        let puntaS = Math.max.apply(null, s), listoBordo = !bordoHecho && puntaS > (vueltas > 1 ? largoVuelta * 0.92 : largo * 0.35)
         // (solo cuando el último va más o menos para el mismo lado que mira la cámara: así no gira tanto)
         let giroBordo = 999
         if (!bordo && listoBordo) { let ys = vistaSeguir(camS, camDist).yaw; giroBordo = Math.abs(girarCerca(vistaBordo(idx[4]).yaw, ys) - ys) }
         // (si en 10 s no se dio que vaya para el mismo lado, entra igual)
-        if (!bordo && listoBordo && (giroBordo < 75 || puntaS > largoVuelta * 1.25) && !camaraMeta && orden.length === 0) {
+        if (!bordo && listoBordo && (giroBordo < 75 || puntaS > (vueltas > 1 ? largoVuelta * 1.25 : largo * 0.5)) && !camaraMeta && orden.length === 0) {
             bordo = true; bordoHecho = true; bordoT = 0; bordoCarril = idx[4]; bordoVista = null
         } else if (bordo && (bordoT > 5 || camaraMeta || orden.length > 0)) { bordo = false; bordoT = 0 }
         camBordo += ((bordo ? 1 : 0) - camBordo) * Math.min(1, dtReal * 1.2)
@@ -941,15 +954,15 @@ Item {
         // pasto (textura repetida en espejo, así no se notan las uniones; una baldosa = 80 unidades)
         Model {
             source: "#Rectangle"; eulerRotation.x: -90; y: -0.5
-            scale: Qt.vector3d(110, 110, 1)
+            scale: Qt.vector3d(r.circ.suelo / 100, r.circ.suelo / 100, 1)
             materials: PrincipledMaterial {
                 baseColor: "#d8d8d8"
                 baseColorMap: Texture {
                     source: Qt.resolvedUrl("suelo/pasto.jpg")
                     tilingModeHorizontal: Texture.MirroredRepeat
                     tilingModeVertical: Texture.MirroredRepeat
-                    scaleU: 11000 / 80
-                    scaleV: 11000 / 80
+                    scaleU: r.circ.suelo / 80
+                    scaleV: r.circ.suelo / 80
                     generateMipmaps: true
                     mipFilter: Texture.Linear
                 }
@@ -958,7 +971,7 @@ Item {
         }
         // asfalto del circuito (ver herramientas/circuito.py)
         Model {
-            source: Qt.resolvedUrl("pista/asfalto1.mesh")
+            source: Qt.resolvedUrl("pista/" + r.circ.nombre + "/asfalto.mesh")
             materials: PrincipledMaterial {
                 baseColorMap: Texture {
                     source: Qt.resolvedUrl("pista/asfalto.jpg")
@@ -973,12 +986,12 @@ Item {
         }
         // líneas de los carriles
         Model {
-            source: Qt.resolvedUrl("pista/lineas1.mesh")
+            source: Qt.resolvedUrl("pista/" + r.circ.nombre + "/lineas.mesh")
             materials: PrincipledMaterial { baseColor: "#f0f0e8"; roughness: 1; cullMode: Material.NoCulling }
         }
         // pianos rojos y blancos a los dos costados
         Model {
-            source: Qt.resolvedUrl("pista/pianos1.mesh")
+            source: Qt.resolvedUrl("pista/" + r.circ.nombre + "/pianos.mesh")
             materials: PrincipledMaterial {
                 baseColorMap: Texture {
                     source: Qt.resolvedUrl("pista/piano.png")
@@ -992,7 +1005,7 @@ Item {
         }
         // línea de largada y llegada a cuadros
         Model {
-            source: Qt.resolvedUrl("pista/llegada.mesh")
+            source: Qt.resolvedUrl("pista/" + r.circ.nombre + "/llegada.mesh")
             materials: PrincipledMaterial {
                 baseColorMap: Texture {
                     source: Qt.resolvedUrl("pista/cuadros.png")
@@ -1022,7 +1035,7 @@ Item {
         }
         // arco de llegada (x = hacia la izquierda de la pista)
         Node {
-            readonly property var p: r.punto(0)
+            readonly property var p: r.punto(r.circ.meta)
             x: p.x; z: p.z
             eulerRotation.y: Math.atan2(p.tx, p.tz) * 180 / Math.PI
             Model { source: "#Cube"; x: -r.medioAncho - 26; y: 70; scale: Qt.vector3d(0.06, 1.4, 0.06); materials: PrincipledMaterial { baseColor: "white" } }
@@ -1031,10 +1044,10 @@ Item {
         }
         // torres de luz alrededor
         Repeater3D {
-            model: Circ.torres.length
+            model: circ.torres.length
             delegate: Node {
                 required property int index
-                x: Circ.torres[index][0]; z: Circ.torres[index][1]
+                x: circ.torres[index][0]; z: circ.torres[index][1]
                 Model { source: "#Cube"; y: 120; scale: Qt.vector3d(0.08, 2.4, 0.08); materials: PrincipledMaterial { baseColor: "#9098a0"; roughness: 0.6 } }
                 Model { source: "#Cube"; y: 245; scale: Qt.vector3d(0.4, 0.18, 0.4)
                         materials: PrincipledMaterial { baseColor: "#fffbe0"; emissiveFactor: Qt.vector3d(0.9, 0.9, 0.8) } }
@@ -1043,12 +1056,12 @@ Item {
 
         // ---------- Gradas con público (a la izquierda de la recta principal) ----------
         Model {
-            source: Qt.resolvedUrl("pista/gradas.mesh")
+            source: Qt.resolvedUrl("pista/" + r.circ.nombre + "/gradas.mesh")
             castsShadows: false
             materials: PrincipledMaterial { baseColor: "#848992"; roughness: 0.9; cullMode: Material.NoCulling }
         }
         Model {
-            source: Qt.resolvedUrl("pista/techo.mesh")
+            source: Qt.resolvedUrl("pista/" + r.circ.nombre + "/techo.mesh")
             castsShadows: false
             materials: PrincipledMaterial { baseColor: "#b03030"; roughness: 0.7; cullMode: Material.NoCulling }
         }
@@ -1057,7 +1070,7 @@ Item {
             model: 9
             delegate: Model {
                 required property int index
-                readonly property var p: r.punto(-700 + 200 * index)
+                readonly property var p: r.punto(r.circ.meta - 700 + 200 * index)
                 source: "#Cube"; x: p.x + p.tz * (r.medioAncho + 45); y: 80; z: p.z - p.tx * (r.medioAncho + 45)
                 scale: Qt.vector3d(0.04, 1.6, 0.04)
                 materials: PrincipledMaterial { baseColor: "white"; roughness: 0.6 }
@@ -1066,22 +1079,22 @@ Item {
         // público: personas sentadas mirando la carrera (cuerpo, cabeza y pelo de cada una, con
         // colores distintos), generadas con herramientas/personas.py. FileInstancing dibuja todas de una vez.
         Node {
-            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_abajo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_cuerpos_abajo.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_abajo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + r.circ.nombre + "_cuerpos_abajo.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.85; cullMode: Material.NoCulling } }
-            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_arriba.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_cuerpos_arriba.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_arriba.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + r.circ.nombre + "_cuerpos_arriba.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.85; cullMode: Material.NoCulling } }
-            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cabeza.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_cabezas.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cabeza.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + r.circ.nombre + "_cabezas.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.6; cullMode: Material.NoCulling } }
-            Model { castsShadows: false; source: Qt.resolvedUrl("gente/pelo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_pelos.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("gente/pelo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + r.circ.nombre + "_pelos.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
         }
         // árboles del fondo (tronco y copa redonda o de pino)
         Node {
-            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/tronco.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_troncos.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/tronco.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_" + r.circ.nombre + "_troncos.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.95 } }
-            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/copa.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_copas.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/copa.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_" + r.circ.nombre + "_copas.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
-            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/pino.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_pinos.xml") }
+            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/pino.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_" + r.circ.nombre + "_pinos.xml") }
                     materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
         }
 
@@ -1131,6 +1144,7 @@ Item {
                     if (r.estado === "eligiendo") return r.listosTodos ? (r.segLargada > 0 ? "¡Apostaron todos! Largan en " + r.segLargada + "…\nSe puede cambiar la apuesta" : "¡Apostaron todos! Ya largan…") : "Apuestas abiertas" + (r.historial.length ? "\nÚltimos: " + r.historial.slice(0, 5).map(h => h.numero).join(" · ") : "")
                     if (r.estado === "cuenta") return String(r.cuenta)
                     if (r.orden.length > 0) return "¡Ganó el " + r.ganadorNum + "!"
+                    if (r.vueltas === 1) return "¡Largaron!  Faltan " + Math.round(r.metrosFaltan) + " m"
                     return r.vueltaPuntero === r.vueltas ? "¡Última vuelta!" : "Vuelta " + r.vueltaPuntero + " de " + r.vueltas
                 }
                 Accessible.role: Accessible.StaticText
@@ -1209,8 +1223,8 @@ Item {
         visible: r.estado !== "fin"
         readonly property real lado: Math.min(r.width, r.height) * 0.36
         readonly property real m: r.fs * 0.5
-        width: lado * Circ.ancho + m * 2
-        height: lado * Circ.alto + m * 2
+        width: lado * circ.ancho + m * 2
+        height: lado * circ.alto + m * 2
         anchors.right: parent.right
         anchors.rightMargin: r.fs * 0.5
         anchors.verticalCenter: parent.verticalCenter
@@ -1223,19 +1237,20 @@ Item {
             id: lienzo
             anchors.fill: parent
             onWidthChanged: requestPaint()
+            Connections { target: r; function onCircChanged() { lienzo.requestPaint() } }
             onHeightChanged: requestPaint()
             onPaint: {
                 let c = getContext("2d"); c.reset()
                 c.lineJoin = "round"; c.lineCap = "round"
                 c.strokeStyle = "white"; c.lineWidth = Math.max(4, r.fs * 0.35)
                 c.beginPath()
-                for (let i = 0; i <= Circ.MX.length; i++) {
-                    let k = i % Circ.MX.length, px = mapa.m + Circ.MX[k] * mapa.lado, py = mapa.m + Circ.MY[k] * mapa.lado
+                for (let i = 0; i <= circ.MX.length - (circ.abierta ? 1 : 0); i++) {
+                    let k = i % circ.MX.length, px = mapa.m + circ.MX[k] * mapa.lado, py = mapa.m + circ.MY[k] * mapa.lado
                     if (i === 0) c.moveTo(px, py); else c.lineTo(px, py)
                 }
                 c.stroke()
                 // largada: raya roja
-                let p = r.punto(0), lx = mapa.m + (p.x - Circ.mx0) / Circ.lado * mapa.lado, ly = mapa.m + (p.z - Circ.mz0) / Circ.lado * mapa.lado
+                let p = r.punto(r.circ.meta), lx = mapa.m + (p.x - circ.mx0) / circ.lado * mapa.lado, ly = mapa.m + (p.z - circ.mz0) / circ.lado * mapa.lado
                 let n = r.fs * 0.6
                 c.strokeStyle = "#ff3030"; c.lineWidth = Math.max(3, r.fs * 0.2)
                 c.beginPath(); c.moveTo(lx + p.tz * n, ly - p.tx * n); c.lineTo(lx - p.tz * n, ly + p.tx * n); c.stroke()
@@ -1248,8 +1263,8 @@ Item {
                 readonly property var q: r.punto(r.ss[index])
                 readonly property bool punta: r.posiciones[0] === r.enCarrera[index]
                 width: r.fs * (punta ? 1.0 : 0.75); height: width; radius: width / 2
-                x: mapa.m + (q.x - Circ.mx0) / Circ.lado * mapa.lado - width / 2
-                y: mapa.m + (q.z - Circ.mz0) / Circ.lado * mapa.lado - height / 2
+                x: mapa.m + (q.x - circ.mx0) / circ.lado * mapa.lado - width / 2
+                y: mapa.m + (q.z - circ.mz0) / circ.lado * mapa.lado - height / 2
                 z: punta ? 2 : 1
                 color: r.colores[r.enCarrera[index] - 1]
                 border.color: punta ? "#ffd040" : "white"; border.width: punta ? 3 : 2
