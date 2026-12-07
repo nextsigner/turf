@@ -342,6 +342,36 @@ Item {
     }
     onVistaLibreChanged: { libreReiniciar(); camSuave = null; aplicarCamara() }
 
+    // ---------- Cámaras de la largada ----------
+    // Primeros 2 pitidos: desde atrás de la grilla. Últimos 2 pitidos y mientras patinan las gomas:
+    // de adelante y del costado, siguiendo a los autos. Los cambios son de golpe; al terminar el
+    // humo de la largada vuelve suave a la cámara de siempre.
+    property int camLargada: 0                   // 0 nada, 1 trasera, 2 frontal
+    property real camLargadaK: 0                 // 1 = toda la vista de largada, 0 = la de siempre
+    property var largadaCentro: null             // {x, z, tx, tz}: medio de la grilla al empezar la cuenta
+    readonly property real tPatinar: 1.5         // segundos que patinan las gomas al largar
+    function centroAutos() {
+        let x = 0, z = 0, tx = 0, tz = 0
+        for (let i = 0; i < 5; i++) { let q = qs.length === 5 ? qs[i] : posAuto(i, ss[i]); x += q.x / 5; z += q.z / 5; tx += q.tx / 5; tz += q.tz / 5 }
+        let m = Math.hypot(tx, tz) || 1
+        return { x: x, z: z, tx: tx / m, tz: tz / m }
+    }
+    function vistaLargada() {
+        let c = largadaCentro || centroAutos(), lx = c.tz, lz = -c.tx     // izquierda = (tz, -tx)
+        if (camLargada === 1)
+            return vistaHacia(c.x - c.tx * 250 + lx * 70, 55, c.z - c.tz * 250 + lz * 70,
+                              c.x + c.tx * 420, 6, c.z + c.tz * 420)
+        // de adelante, alto y del costado de afuera; mira al medio de los autos (los sigue)
+        let a = centroAutos(), d = medioAncho + 90
+        return vistaHacia(c.x + c.tx * 320 - lx * d, 135, c.z + c.tz * 320 - lz * d, a.x, 14, a.z)
+    }
+    function largadaCambiar(n) {
+        if (n === 1) largadaCentro = centroAutos()
+        camLargada = n; camLargadaK = n > 0 ? 1 : 0
+        camSuave = null                              // de golpe, sin transición
+        aplicarCamara()
+    }
+
     // antes de largar, si cambia el tamaño (se gira el celular), la cámara se acomoda
     onCamMinChanged: if (estado === "eligiendo" || estado === "cuenta") { camDist = camMin; aplicarCamara() }
     function aplicarCamara(dt) {
@@ -362,6 +392,11 @@ Item {
             v = mezclar(v, b, kb, true)
         }
         v = mezclar(v, vistaMeta(), camK)
+        if (camLargada > 0 && camLargadaK > 0.001) {
+            let k = camLargadaK * camLargadaK * (3 - 2 * camLargadaK)
+            let l = vistaLargada(); l.yaw = girarCerca(l.yaw, v.yaw)
+            v = mezclar(v, l, k)
+        }
         if (camFoco > 0 && orden.length > 0) v = mezclar(v, vistaFoco(orden[0]), camFoco)
         // último filtro: la cámara nunca salta (sigue a la vista calculada con un poquito de demora)
         if (dt !== undefined && camSuave) v = mezclar(camSuave, v, Math.min(1, dt * 7))
@@ -424,7 +459,7 @@ Item {
     MediaPlayer { id: pitidoVerde; source: Qt.resolvedUrl("sonidos/verde.wav"); audioOutput: AudioOutput { device: salida.device; volume: 1.0 } }
     function pitar(p) { p.stop(); p.play() }
     property int luces: 0              // 0 apagado, 1..3 rojas encendidas, 4 verde (largaron)
-    Timer { id: apagarSemaforo; interval: 1500; onTriggered: r.luces = 0 }
+    Timer { id: apagarSemaforo; interval: 1800; onTriggered: r.luces = 0 }
     // ---------- Ruido de los motores durante la carrera (ver herramientas/motor.py) ----------
     MediaPlayer {
         id: motor
@@ -663,7 +698,7 @@ Item {
         ranking = ""
         metrosFaltan = largo * metrosPorUnidad
         camS = 0; camDist = camMin; bordo = false; bordoHecho = false; bordoT = 0; camBordo = 0; bordoVista = null; camSuave = null
-        camaraMeta = false; camK = 0; camFoco = 0
+        camaraMeta = false; camK = 0; camFoco = 0; camLargada = 0; camLargadaK = 0
         tCarrera = 0; kVel = 1; escalaTiempo = 1; tGanador = -1
         libreReiniciar()
         aplicarCamara()
@@ -707,6 +742,7 @@ Item {
         luces = 0
         frenadas = [0, 0, 0, 0, 0]; chispas = [0, 0, 0, 0, 0]
         cuenta = 3
+        largadaCambiar(1)
         estado = "cuenta"
         decir("3", true)
         luces = 1; apagarSemaforo.stop(); pitar(pitidoRojo)
@@ -714,11 +750,14 @@ Item {
     }
     Timer {
         id: reloj
-        interval: 1000
+        interval: 1200                 // (20 % más lento que 1 s)
         repeat: true
         onTriggered: {
             r.cuenta--
-            if (r.cuenta > 0) { r.decir(String(r.cuenta), true); r.luces = 4 - r.cuenta; r.pitar(pitidoRojo) }
+            if (r.cuenta > 0) {
+                r.decir(String(r.cuenta), true); r.luces = 4 - r.cuenta; r.pitar(pitidoRojo)
+                if (r.cuenta === 1) r.largadaCambiar(2)          // 3er pitido: vista de adelante
+            }
             else {
                 stop(); r.musicaBaja = true; subirMusica.restart()
                 r.luces = 4; r.pitar(pitidoVerde); apagarSemaforo.restart()     // verde: ¡largaron!
@@ -841,7 +880,7 @@ Item {
             let baja = factorVel(s[i]) - factorVel(s[i] + 260)
             let f = orden.length < 5 ? Math.max(0, Math.min(1, (baja - 0.06) * 4)) * Math.min(1, v[i] / velBase) : 0
             // largada: patinan las gomas el primer segundo y medio
-            if (tCarrera < 1.5) f = Math.max(f, 1 - tCarrera / 1.5)
+            if (tCarrera < tPatinar) f = Math.max(f, 1 - tCarrera / tPatinar)
             fr.push(f)
             // chispas: por el carril de afuera o de adentro (pisa el piano) en cualquier curva
             ch.push(Math.abs(d[i]) >= 95 && Math.abs(curva(s[i])) > 1 / 1300 && v[i] > velBase * 0.4 ? 1 : 0)
@@ -927,6 +966,11 @@ Item {
             // siempre cerca del anterior (así nunca salta de 179° a -179°)
             vb.yaw = girarCerca(vb.yaw, bordoVista ? bordoVista.yaw : vistaSeguir(camS, camDist).yaw)
             bordoVista = bordoVista ? mezclar(bordoVista, vb, Math.min(1, dtReal * 3), true) : vb
+        }
+        // vista de largada: termina el humo de las gomas y vuelve suave (en 1,6 s) a la de siempre
+        if (camLargada > 0 && tCarrera > tPatinar) {
+            camLargadaK = Math.max(0, camLargadaK - dtReal / 1.6)
+            if (camLargadaK <= 0) camLargada = 0
         }
         aplicarCamara(dtReal)
 
@@ -1327,14 +1371,15 @@ Item {
         }
     }
 
-    // ---------- Semáforo en el medio de la pantalla (horizontal, unos 30 % de la ventana) ----------
+    // ---------- Semáforo: del ancho del minimapa, abajo a la izquierda (al lado del mapa) ----------
     Rectangle {
         id: semaforo
         visible: r.luces > 0
-        // 30 % del área de la ventana, 3 veces más ancho que alto (sin pasarse del ancho)
-        width: Math.min(r.width * 0.94, Math.sqrt(0.3 * r.width * r.height * 3))
+        width: mapa.width
         height: width / 3
-        anchors.centerIn: parent
+        anchors.left: mapa.right
+        anchors.leftMargin: r.fs * 0.4
+        anchors.bottom: mapa.bottom
         z: 50
         radius: height * 0.18
         color: "#ee0c0c0c"
@@ -1378,9 +1423,11 @@ Item {
         readonly property real m: r.fs * 0.5
         width: lado * circ.ancho + m * 2
         height: lado * circ.alto + m * 2
-        anchors.right: parent.right
-        anchors.rightMargin: r.fs * 0.5
-        anchors.verticalCenter: parent.verticalCenter
+        // abajo a la izquierda (arriba del panel de abajo cuando se ve)
+        anchors.left: parent.left
+        anchors.leftMargin: r.fs * 0.5
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: (panelAbajo.visible ? panelAbajo.height : r.SafeArea.margins.bottom) + r.fs * 0.5
         radius: r.fs * 0.4
         color: "#b0000000"
         border.color: "white"; border.width: 2
@@ -1427,6 +1474,7 @@ Item {
 
     // ---------- Panel de abajo: largar, música y la dirección para apostar ----------
     Rectangle {
+        id: panelAbajo
         visible: r.estado === "eligiendo"
         anchors.left: parent.left
         anchors.right: parent.right
