@@ -23,6 +23,9 @@ Item {
     property int qrVersion: 0
     readonly property string qrUrl: hayQr ? base + "/qr.png?v=" + qrVersion : ""
     property string numero: ""
+    property string version: ""                 // versión de wabot (la del APK de Runik)
+    readonly property bool puedeBorrar: version !== "" && version !== "1.0"
+    property string problema: ""                // último problema al mandar o borrar (se muestra en pantalla)
     property string error: ""
     property string grupo: ""                   // id del grupo (…@g.us)
     property string nombreGrupo: ""
@@ -103,6 +106,7 @@ Item {
             estado = d.estado
             hayQr = d.hayQr === true
             numero = d.numero || ""
+            version = d.version || ""
             error = d.error || ""
             if (estado !== "sin_vincular") codigo = ""
             if (ultimo < 0) ultimo = d.ultimo     // no repetir lo viejo al recargar la app
@@ -120,7 +124,10 @@ Item {
         if (estado === "desconectado") return "WhatsApp: sin conexión, reintentando…"
         if (estado === "error") return "WhatsApp: error: " + error
         if (grupo === "") return "Escribí  " + palabra + "  en el grupo de WhatsApp donde quieren jugar"
-        return "WhatsApp: grupo " + (nombreGrupo !== "" ? "«" + nombreGrupo + "»" : "elegido")
+        let t = "WhatsApp: grupo " + (nombreGrupo !== "" ? "«" + nombreGrupo + "»" : "elegido") + " · wabot " + version
+        if (!puedeBorrar) t += "\nEste Runik no puede borrar mensajes: actualizá el APK (wabot 1.2)"
+        else if (problema !== "") t += "\n" + problema
+        return t
     }
 
     // ---------- eventos del grupo ----------
@@ -234,7 +241,9 @@ Item {
                 cola = cola.slice(1)
                 if (it.cb) it.cb(d.id)
             } else if (++it.intentos >= 5 || (st >= 400 && st < 500)) {
-                console.log("wabot: no se pudo", it.ruta, st, d ? d.error : "")
+                let que = it.ruta === "/borrar" ? "borrar un mensaje" : "mandar la encuesta"
+                problema = "No se pudo " + que + " (" + st + (d && d.error ? ": " + d.error : "") + ")"
+                console.log("wabot:", problema)
                 cola = cola.slice(1)
             }
             reintento.restart()
