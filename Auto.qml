@@ -11,6 +11,7 @@ Node {
     property int numero: 1
     property color color: "red"          // (el color ya viene en la textura; se usa en el reflejo de los faros)
     property real giro: 0
+    property real direccion: 0           // grados que doblan las ruedas de adelante (+ = a la izquierda)
     property real brillo: 0              // 0.3 = 30 % más de brillo
     property real faros: 0.3             // 0 apagados .. 1 de noche (iluminan la pista y a los de adelante)
     property bool luzReal: false         // calidad alta: los faros son una SpotLight de verdad (luz baja);
@@ -120,8 +121,12 @@ Node {
         delegate: Node {
             required property int index
             position: Qt.vector3d(a.m.ruedas[index][0], a.m.ruedas[index][1], a.m.ruedas[index][2])
-            eulerRotation.x: a.giro
-            Model { source: Qt.resolvedUrl("auto/" + a.modelo + "/rueda" + index + ".mesh"); materials: [pintura] }
+            // las de adelante (0 y 1) doblan con la dirección
+            eulerRotation.y: index < 2 ? a.direccion : 0
+            Node {
+                eulerRotation.x: a.giro
+                Model { source: Qt.resolvedUrl("auto/" + a.modelo + "/rueda" + index + ".mesh"); materials: [pintura] }
+            }
         }
     }
 }

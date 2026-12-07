@@ -604,6 +604,14 @@ Item {
         }
         return best
     }
+    // ángulo de las ruedas de adelante: el de la curva (distancia entre ejes por curvatura, algo
+    // exagerado para que se vea) más el de los cambios de carril; máximo 28°
+    function direccionDe(i) {
+        let k = curva(ss[i] - medioAuto)
+        let a = Math.atan(64 * k) * 180 / Math.PI * 1.8
+        a += Math.atan2(latVel[i], Math.max(150, vs[i])) * 180 / Math.PI * 1.5
+        return Math.max(-28, Math.min(28, a))
+    }
     function rebufo(i, s, d) {
         let a = adelante(i, s, d)
         if (a.k < 0 || a.gap > largoAuto * 4.5) return 1
@@ -663,7 +671,7 @@ Item {
             let G = llego[i] ? Math.max(1, mc[i] - 0.5) : marchaIdeal(i, s[i])
             let m = Math.floor(G), u = G - m
             if (m > mc[i]) { ct[i] = 0.14; if (Math.random() < 0.25) petardear(i, 0.5) }   // sube: corte (y a veces un petardo)
-            if (m < mc[i] && Math.random() < 0.7) petardear(i, 1)                          // rebaja: petardeo
+            if (m < mc[i] && Math.random() < 0.7) petardear(i, 0.1)                        // rebaja: petardeo (bajito)
             mc[i] = m
             ct[i] = Math.max(0, ct[i] - dt)
             // 1ª desde el ralentí; las demás arrancan donde cae al cambiar (0,62)
@@ -1561,6 +1569,7 @@ Item {
                 z: q.z
                 eulerRotation.y: q.yaw
                 giro: r.giros[index]
+                direccion: r.direccionDe(index)
             }
         }
     }
