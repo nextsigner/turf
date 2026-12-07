@@ -875,8 +875,8 @@ Item {
         Loader3D {
             active: r.ajustes ? r.ajustes.particulas : true
             source: Qt.resolvedUrl("PolvoCaballos.qml")
-            onLoaded: { item.carrera = r; console.log("[turf] partículas cargadas (PolvoCaballos.qml)") }
-            onStatusChanged: if (status === Loader3D.Error) console.log("[turf] no se pudieron cargar las partículas (PolvoCaballos.qml): ¿Runik sin QtQuick3D.Particles3D?")
+            onLoaded: { item.carrera = r; console.warn("[turf] partículas cargadas (PolvoCaballos.qml)") }
+            onStatusChanged: if (status === Loader3D.Error) console.warn("[turf] no se pudieron cargar las partículas (PolvoCaballos.qml): ¿Runik sin QtQuick3D.Particles3D?")
         }
     }
 

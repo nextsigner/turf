@@ -36,6 +36,7 @@ Node {
         Repeater3D {
             model: 5
             delegate: ParticleEmitter3D {
+                system: sistema      // explícito: creado por Repeater3D (o dentro de un Node) no encuentra solo su sistema
                 required property int index
                 readonly property real v: p.carrera ? p.carrera.vs[index] : 0
                 particle: terron
@@ -43,9 +44,9 @@ Node {
                 emitRate: Math.min(1, v / 143) * 12
                 lifeSpan: 700
                 lifeSpanVariation: 200
-                particleScale: 3.3
-                particleScaleVariation: 1.5
-                particleEndScale: 2.7
+                particleScale: 2
+                particleScaleVariation: 0.9
+                particleEndScale: 1.6
                 velocity: VectorDirection3D {
                     direction: Qt.vector3d(0, 75, -70)
                     directionVariation: Qt.vector3d(22, 30, 30)
@@ -55,6 +56,7 @@ Node {
         Repeater3D {
             model: 5
             delegate: ParticleEmitter3D {
+                system: sistema      // explícito: creado por Repeater3D (o dentro de un Node) no encuentra solo su sistema
                 required property int index
                 readonly property real v: p.carrera ? p.carrera.vs[index] : 0
                 particle: polvo
@@ -63,10 +65,10 @@ Node {
                 emitRate: Math.min(1, v / 143) * 24
                 lifeSpan: 1000
                 lifeSpanVariation: 350
-                particleScale: 15
-                particleScaleVariation: 6
-                particleEndScale: 33
-                particleEndScaleVariation: 12
+                particleScale: 9
+                particleScaleVariation: 3.6
+                particleEndScale: 19.8
+                particleEndScaleVariation: 7.2
                 particleRotationVariation: Qt.vector3d(0, 0, 180)
                 velocity: VectorDirection3D {
                     direction: Qt.vector3d(0, 16, -35)
@@ -79,6 +81,6 @@ Node {
     Timer {
         interval: 3000; repeat: true
         running: p.carrera && p.carrera.estado === "carrera"
-        onTriggered: console.log("[turf] polvo: partículas vivas", sistema.loggingData.particlesUsed, "de", sistema.loggingData.particlesMax)
+        onTriggered: console.warn("[turf] polvo: partículas vivas", sistema.loggingData.particlesUsed, "de", sistema.loggingData.particlesMax)
     }
 }
