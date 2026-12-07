@@ -522,6 +522,30 @@ Item {
             gomas.stop()
         }
     }
+    // vista libre (antes de largar): de vez en cuando un auto al azar pega un corte, de a uno
+    property int aceleron: -1                    // auto que está sonando (-1 = ninguno)
+    Timer {
+        id: acelerones
+        running: r.vistaLibre
+        interval: 2000
+        onRunningChanged: {
+            if (!running && r.aceleron >= 0) { let m = limitadores.objectAt(r.aceleron); if (m) m.stop(); r.aceleron = -1 }
+            if (running) interval = 1200 + Math.random() * 1500
+        }
+        onTriggered: {
+            if (r.aceleron >= 0) {
+                let m = limitadores.objectAt(r.aceleron); if (m) m.stop()
+                r.aceleron = -1
+                interval = 1500 + Math.random() * 3000           // silencio hasta el próximo
+            } else {
+                let i = Math.floor(Math.random() * 5), m = limitadores.objectAt(i)
+                if (m) { m.play(); if (m.duration > 0) m.position = Math.floor(Math.random() * m.duration) }
+                r.aceleron = i
+                interval = 700 + Math.random() * 1300            // cuánto dura el corte
+            }
+            restart()
+        }
+    }
     Timer {
         id: desfasarCorte; interval: 120
         onTriggered: { for (let i = 0; i < 5; i++) { let m = limitadores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
