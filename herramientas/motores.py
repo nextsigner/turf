@@ -2,6 +2,8 @@
 #   sonidos/motor1.wav .. motor5.wav   un motor distinto por carril, a vueltas fijas, en loop de 2 s.
 #                                      El juego lo acelera/frena (playbackRate, sin compensar el tono)
 #                                      según las vueltas de la marcha en que va cada auto.
+#   sonidos/corte1.wav .. corte5.wav   el mismo motor "al corte" (wantatatata) para el semáforo:
+#                                      cada uno rebota contra el limitador a otro ritmo
 #   sonidos/gomas.wav                  chirrido de neumáticos patinando, en loop
 # Uso, desde la raíz del repo:  python3 herramientas/motores.py
 #
@@ -125,6 +127,37 @@ def motor_fijo(rpm, cil, resonancias, desparejo, aspereza, silbido=0.0, segundos
     return y
 
 
+def corte(rpm, cil, resonancias, desparejo, aspereza, silbido, rebotes, segundos=2.0):
+    """Motor contra el limitador: sube hasta el corte, se corta el encendido un instante (cae un
+    poco) y vuelve: 'rebotes' veces por segundo (entero de veces en el loop)."""
+    n = int(segundos * SR); total = 3 * n
+    fr = round(rebotes * segundos) / segundos
+    t = np.arange(total) / SR
+    u = (t * fr) % 1                                         # posición dentro de cada rebote
+    corta = u > 0.62                                         # ~38 % del rebote sin encendido
+    rpmt = rpm * np.where(corta, 1 - 0.07 * (u - 0.62) / 0.38, 0.93 + 0.07 * u / 0.62)
+    fase = np.cumsum(rpmt / 60 * cil / 2) / SR
+    idx = np.nonzero(np.diff(np.floor(fase)) > 0)[0] + 1
+    pulsos = np.zeros(total)
+    fuerza = 1 + desparejo * rng.uniform(-1, 1, cil)
+    for j, i in enumerate(idx):
+        if not corta[i]: pulsos[i] = fuerza[j % cil] * (1 + 0.06 * rng.standard_normal())
+        elif rng.random() < 0.08: pulsos[i] = 1.8 * rng.random()          # algún petardeo en el corte
+    golpe = np.exp(-np.arange(int(0.004 * SR)) / (0.0012 * SR))
+    x = np.convolve(pulsos, golpe)[:total]
+    y = sum(resonar(x, f, q, g) for f, q, g in resonancias) + filtro(x, 900, 'low') * 0.8
+    y /= np.abs(y).max()
+    env = np.where(corta, 0.35, 1.0); env = np.convolve(env, np.ones(60) / 60, 'same')
+    y += filtro(rng.standard_normal(total), [500, 4000], 'band') * aspereza * 0.35 * env
+    if silbido: y += silbido * np.sin(2 * np.pi * np.cumsum(rpmt / 60 * 4.5) / SR)
+    y = filtro(np.tanh(y * 1.8), 5500, 'low')
+    c = int(0.03 * SR)
+    seg = y[n:2 * n + c]
+    y = seg[:n].copy()
+    y[:c] = seg[:c] * np.linspace(0, 1, c) + seg[n:n + c] * np.linspace(1, 0, c)
+    return y
+
+
 if __name__ == '__main__':
     # vueltas de grabación (el juego usa 0,72 de las vueltas máximas = playbackRate 1), cilindros,
     # resonancias del escape, desparejo entre cilindros, aspereza, turbo
@@ -137,4 +170,10 @@ if __name__ == '__main__':
     ]
     for i, m in enumerate(motores, 1):
         guardar(f'sonidos/motor{i}.wav', motor_fijo(*m)); print('motor', i)
+    # al corte: a 1,3 veces las vueltas de grabación; rebotes por segundo (los 4 cilindros, rápido
+    # tipo Civic; el V8 más pausado)
+    rebotes = [14, 6.5, 9, 16, 8]
+    for i, (m, rb) in enumerate(zip(motores, rebotes), 1):
+        rpm, cil, res, desp, asp, sil = m
+        guardar(f'sonidos/corte{i}.wav', corte(rpm * 1.3, cil, res, desp, asp, sil, rb)); print('corte', i)
     guardar('sonidos/gomas.wav', gomas()); print('gomas')

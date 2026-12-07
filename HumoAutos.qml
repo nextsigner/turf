@@ -47,7 +47,7 @@ Node {
                     system: sistema      // explícito: creado por Repeater3D (o dentro de un Node) no encuentra solo su sistema
                     particle: humo
                     position: parent.q ? Qt.vector3d(parent.q.x - parent.q.tx * 30, 4, parent.q.z - parent.q.tz * 30) : Qt.vector3d(0, -100, 0)
-                    emitRate: h.carrera ? h.carrera.frenadas[parent.index] * (parent.largada ? 26 : 12) : 0
+                    emitRate: h.carrera ? h.carrera.frenadas[parent.index] * (parent.largada ? 26 : 5) : 0
                     lifeSpan: parent.largada ? 1300 : 600
                     lifeSpanVariation: parent.largada ? 400 : 150
                     particleScale: parent.largada ? 10.8 : 8

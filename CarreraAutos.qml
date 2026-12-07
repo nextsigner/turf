@@ -487,17 +487,44 @@ Item {
             }
         }
     }
-    // (motor.play() / motor.stop() prenden y apagan los 5 y el chirrido)
+    // en el semáforo: los 5 motores "al corte" (wantatatata), cada uno con su ritmo
+    Instantiator {
+        id: limitadores
+        model: 5
+        delegate: MediaPlayer {
+            required property int index
+            source: Qt.resolvedUrl("sonidos/corte" + (index + 1) + ".wav")
+            loops: MediaPlayer.Infinite
+            audioOutput: AudioOutput {
+                device: salida.device
+                volume: {
+                    if (r.qs.length !== 5) return 0.25
+                    let q = r.qs[index], d = Math.hypot(q.x - r.camX, q.z - r.camZ)
+                    return 0.08 + 0.4 * Math.max(0, Math.min(1, 1 - d / 1700))
+                }
+            }
+        }
+    }
+    // motor.limitar(): al corte en la grilla; motor.play(): carrera (y chirrido); motor.stop(): nada
     QtObject {
         id: motor
+        function todos(inst, f) { for (let i = 0; i < 5; i++) { let m = inst.objectAt(i); if (m) f(m) } }
+        function limitar() {
+            todos(motores, m => m.stop()); todos(limitadores, m => m.play())
+            desfasarCorte.restart()
+        }
         function play() {
-            for (let i = 0; i < 5; i++) { let m = motores.objectAt(i); if (m) m.play() }
+            todos(limitadores, m => m.stop()); todos(motores, m => m.play())
             gomas.play(); desfasar.restart()
         }
         function stop() {
-            for (let i = 0; i < 5; i++) { let m = motores.objectAt(i); if (m) m.stop() }
+            todos(limitadores, m => m.stop()); todos(motores, m => m.stop())
             gomas.stop()
         }
+    }
+    Timer {
+        id: desfasarCorte; interval: 120
+        onTriggered: { for (let i = 0; i < 5; i++) { let m = limitadores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
     }
     // que no arranquen todos los motores en el mismo punto del loop
     Timer {
@@ -582,7 +609,7 @@ Item {
         audioOutput: AudioOutput {
             device: salida.device
             // fuerte al largar; en las curvas más suave
-            volume: r.estado !== "carrera" ? 0 : Math.min(1, r.frenadaMax * 1.3) * (r.tCarrera < r.tPatinar ? 0.7 : 0.32) * (r.escalaTiempo < 0.9 ? 0.5 : 1)
+            volume: r.estado !== "carrera" ? 0 : Math.min(1, r.frenadaMax * 1.3) * (r.tCarrera < r.tPatinar ? 0.7 : 0.13) * (r.escalaTiempo < 0.9 ? 0.5 : 1)
         }
     }
 
@@ -863,7 +890,7 @@ Item {
         largadaCambiar(1)
         estado = "cuenta"
         rpms = [0.3, 0.3, 0.3, 0.3, 0.3]; marchas = [1, 1, 1, 1, 1]; cortes = [0, 0, 0, 0, 0]
-        motor.play()                                    // en ralentí en la grilla
+        motor.limitar()                                 // en la grilla: al corte
         decir("3", true)
         luces = 1; apagarSemaforo.stop(); pitar(pitidoRojo)
         reloj.restart()
@@ -881,7 +908,7 @@ Item {
             else {
                 stop(); r.musicaBaja = true; subirMusica.restart()
                 r.luces = 4; r.pitar(pitidoVerde); apagarSemaforo.restart()     // verde: ¡largaron!
-                r.estado = "carrera"; r.decir("¡Largaron!", true)
+                motor.play(); r.estado = "carrera"; r.decir("¡Largaron!", true)
             }
         }
     }
