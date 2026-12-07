@@ -150,7 +150,7 @@ def corte(rpm, cil, resonancias, desparejo, aspereza, silbido, rebotes, segundos
     env = np.where(corta, 0.35, 1.0); env = np.convolve(env, np.ones(60) / 60, 'same')
     y += filtro(rng.standard_normal(total), [500, 4000], 'band') * aspereza * 0.35 * env
     if silbido: y += silbido * np.sin(2 * np.pi * np.cumsum(rpmt / 60 * 4.5) / SR)
-    y = filtro(np.tanh(y * 1.8), 5500, 'low')
+    y = filtro(np.tanh(y * 3.0), 5500, 'low')        # bien saturado: suena más fuerte
     c = int(0.03 * SR)
     seg = y[n:2 * n + c]
     y = seg[:n].copy()

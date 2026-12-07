@@ -498,9 +498,9 @@ Item {
             audioOutput: AudioOutput {
                 device: salida.device
                 volume: {
-                    if (r.qs.length !== 5) return 0.25
+                    if (r.qs.length !== 5) return 0.5
                     let q = r.qs[index], d = Math.hypot(q.x - r.camX, q.z - r.camZ)
-                    return 0.08 + 0.4 * Math.max(0, Math.min(1, 1 - d / 1700))
+                    return Math.min(1, 0.3 + 0.8 * Math.max(0, Math.min(1, 1 - d / 1700)))   // fuerte: por encima de la música
                 }
             }
         }
