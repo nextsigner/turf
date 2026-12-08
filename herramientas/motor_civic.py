@@ -74,7 +74,10 @@ if __name__ == '__main__':
     x = leer(sys.argv[1])
     y = aplanar(x, 9.0, 18.4, 255)
     # loops largos (5 s): con loops cortos se nota la repetición y suena a máquina
-    adentro = {1: (0.5, 1.0), 2: (2.5, 0.84), 3: (0.5, 0.93), 4: (1.5, 1.08), 5: (2.0, 0.78)}
+    # (entre los segundos 11 y 13 del video hay otra cosa encima del motor: se usa lo de después)
+    fin = len(y) / SR0 - 5.2
+    adentro = {1: (fin, 1.0), 2: (fin, 0.84), 3: (fin - 0.1, 0.93), 4: (fin - 0.1, 1.08), 5: (fin, 0.78)}
+    print('loops de adentro desde el segundo', round(9.0 + fin, 1), 'del video')
     for i, (t0, f) in adentro.items():
         guardar(f'sonidos/motor{i}.wav', tono(loop(y, t0, 5.0, 0.12), f)); print('motor', i, '(adentro)')
     if len(sys.argv) > 2:

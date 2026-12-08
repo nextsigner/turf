@@ -64,7 +64,8 @@ if __name__ == '__main__':
         guardar(f'sonidos/motor{i}.wav', tono(src, f)); print('motor', i)
     # ralentí del Subaru
     guardar('sonidos/ralenti.wav', loop(sb, 2.5, 6.5, 0.1)); print('ralenti')
-    # cortes: el limitador del Subaru a 5 velocidades
+    # cortes: el limitador del Subaru a 5 velocidades (solo con --subaru: se volvió a los sintéticos)
+    if '--subaru' not in sys.argv: sys.exit()
     L = loop(sb, 21.0, 23.0, 0.04)
     tiempos = []
     for i, f in enumerate((1.0, 0.82, 0.92, 1.1, 0.87), 1):
