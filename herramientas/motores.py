@@ -3,7 +3,8 @@
 #                                      El juego lo acelera/frena (playbackRate, sin compensar el tono)
 #                                      según las vueltas de la marcha en que va cada auto.
 #   sonidos/corte1.wav .. corte5.wav   el mismo motor "al corte" (wantatatata) para el semáforo:
-#                                      cada uno rebota contra el limitador a otro ritmo
+#                                      cada uno rebota contra el limitador a otro ritmo, con un
+#                                      petardo en cada corte (el juego tira la llamarada a la par)
 #   sonidos/gomas.wav                  chirrido de neumáticos patinando, en loop
 #   sonidos/petardo1..3.wav            petardeos del escape (al rebajar)
 #   sonidos/choque.wav                 vuelco: golpes contra el piso y chapa que se arruga
@@ -147,11 +148,21 @@ def corte(rpm, cil, resonancias, desparejo, aspereza, silbido, rebotes, segundos
     fuerza = 1 + desparejo * rng.uniform(-1, 1, cil)
     for j, i in enumerate(idx):
         if not corta[i]: pulsos[i] = fuerza[j % cil] * (1 + 0.06 * rng.standard_normal())
-        elif rng.random() < 0.08: pulsos[i] = 1.8 * rng.random()          # algún petardeo en el corte
+        elif rng.random() < 0.08: pass                                     # (antes: petardeo al azar)
     golpe = np.exp(-np.arange(int(0.004 * SR)) / (0.0012 * SR))
     x = np.convolve(pulsos, golpe)[:total]
     y = sum(resonar(x, f, q, g) for f, q, g in resonancias) + filtro(x, 900, 'low') * 0.8
     y /= np.abs(y).max()
+    # petardo en cada corte ("pa pa pa"): justo cuando se corta el encendido (u = 0,62), que es
+    # cuando el juego tira la llamarada
+    rp = np.random.default_rng(99 + int(rebotes * 10))
+    for k in range(int(round(total / SR * fr)) + 1):
+        i = int((k + 0.62) / fr * SR)
+        L = int(0.05 * SR)
+        if i + L >= total: break
+        tt = np.arange(L) / SR
+        pop = rp.standard_normal(L) * np.exp(-tt / 0.006) * 1.6 + np.sin(2 * np.pi * rp.uniform(70, 100) * tt) * np.exp(-tt / 0.015) * 2.0
+        y[i:i + L] += filtro(pop, [60, 5000], 'band') * rp.uniform(0.7, 1.0)
     env = np.where(corta, 0.35, 1.0); env = np.convolve(env, np.ones(60) / 60, 'same')
     y += filtro(rng.standard_normal(total), [500, 4000], 'band') * aspereza * 0.35 * env
     if silbido: y += silbido * np.sin(2 * np.pi * np.cumsum(rpmt / 60 * 4.5) / SR)

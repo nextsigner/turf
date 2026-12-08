@@ -521,9 +521,19 @@ Item {
         id: limitadores
         model: r.nAutos
         delegate: MediaPlayer {
+            id: lim
             required property int index
             source: Qt.resolvedUrl("sonidos/corte" + (index % 5 + 1) + ".wav")
             loops: MediaPlayer.Infinite
+            // dónde va el sonido (para sincronizar las llamaradas): la última posición que avisó
+            // el reproductor y cuándo, y se interpola con el reloj
+            property real posMs: 0
+            property real posCuando: 0
+            onPositionChanged: { posMs = position; posCuando = Date.now() }
+            function segundos() {
+                if (playbackState !== MediaPlayer.PlayingState || duration <= 0) return -1
+                return ((posMs + (Date.now() - posCuando)) % duration) / 1000
+            }
             audioOutput: AudioOutput {
                 device: salida.device
                 volume: {
@@ -533,6 +543,30 @@ Item {
                     return g * Math.min(1, 0.3 + 0.8 * Math.max(0, Math.min(1, 1 - d / 1700)))   // fuerte: por encima de la música
                 }
             }
+        }
+    }
+    // llamaradas al corte, sincronizadas con el sonido: cada corte del loop (en u = 0,62 de cada
+    // rebote, donde está el petardo del sonido) tira una llamarada en ese auto: pa pa pa pa
+    readonly property var rebotesCorte: [14, 6.5, 9, 16, 8]          // como herramientas/motores.py
+    property var ultimoCorte: []
+    FrameAnimation {
+        running: r.estado === "cuenta" || r.aceleron >= 0 || Math.max.apply(null, r.fundidoCorte) > 0.3
+        onTriggered: {
+            let uc = r.ultimoCorte.length === r.nAutos ? r.ultimoCorte.slice() : r.nArr(-99), ll = null
+            for (let i = 0; i < r.nAutos; i++) {
+                let m = limitadores.objectAt(i)
+                if (!m) continue
+                // en la vista libre solo el que está cortando
+                if (r.vistaLibre && !(i === r.aceleron || r.fundidoCorte[i] > 0.3)) continue
+                let t = m.segundos()
+                if (t < 0) continue
+                let k = Math.floor(t * r.rebotesCorte[i % 5] - 0.62)
+                // (al dar la vuelta el loop k vuelve a empezar: eso no es un corte)
+                if (uc[i] !== -99 && k > uc[i]) { if (!ll) ll = r.llamaradas.slice(); ll[i]++ }
+                uc[i] = k
+            }
+            r.ultimoCorte = uc
+            if (ll) r.llamaradas = ll
         }
     }
     // motor.limitar(): al corte en la grilla; motor.play(): carrera (y chirrido); motor.stop(): nada
