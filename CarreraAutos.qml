@@ -641,16 +641,13 @@ Item {
         let curvas = curvasDelCircuito()
         if (curvas.length === 0) return
         let autos = [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5)
-        let cs = curvas.slice().sort(() => Math.random() - 0.5).slice(0, Math.min(n, curvas.length))
+        let cs = curvas.filter(c => c.e + 60 > 1800 && c.e + 60 < Math.min(largoVuelta, largo - 1500))
+                       .sort(() => Math.random() - 0.5).slice(0, n)
         let ve = vuelcoEn.slice()
         for (let k = 0; k < cs.length; k++) {
-            // en qué vuelta: cualquiera, pero no en los primeros segundos ni pegado a la llegada
-            let opciones = []
-            for (let v = 0; v < vueltas; v++) {
-                let x = v * largoVuelta + cs[k].e + 60
-                if (x > 2500 && x < largo - 1500) opciones.push(x)
-            }
-            if (opciones.length) ve[autos[k]] = opciones[Math.floor(Math.random() * opciones.length)]
+            // siempre en la primera vuelta (así se ve bien), pero no en los primeros segundos
+            let x = cs[k].e + 60
+            if (x > 1800 && x < Math.min(largoVuelta, largo - 1500)) ve[autos[k]] = x
         }
         vuelcoEn = ve
         console.warn("[turf] vuelcos planeados:", JSON.stringify(ve))
@@ -1094,6 +1091,9 @@ Item {
 
     // ---------- Flujo del juego ----------
     function reiniciar() {
+        // el que volcó vuelve a correr en la carrera siguiente
+        vuelcoEn = [-1, -1, -1, -1, -1]; chocado = [false, false, false, false, false]
+        chq = [null, null, null, null, null]; nChocados = 0; camChoque = -1; camChoqueK = 0
         otraTimer.stop(); largadaAuto.stop(); segLargada = -1
         if (campeon !== "") {
             // torneo nuevo: todos vuelven a empezar con 100 fichas
@@ -1119,8 +1119,6 @@ Item {
         apuestas = []
         resultados = ({})
         llego = [false, false, false, false, false]
-        vuelcoEn = [-1, -1, -1, -1, -1]; chocado = [false, false, false, false, false]
-        chq = [null, null, null, null, null]; nChocados = 0; camChoque = -1; camChoqueK = 0
         ranking = ""
         metrosFaltan = largo * metrosPorUnidad
         camS = 0; camDist = camMin; bordo = false; bordoHecho = false; bordoT = 0; camBordo = 0; bordoVista = null; camSuave = null
@@ -1216,7 +1214,7 @@ Item {
         }
         let o = orden
         let s0 = s.slice(), fva = fvAct.slice()
-        moverVolcados(dt)
+        moverVolcados(dt / 1.4)                 // el vuelco va un 40 % más lento (se aprecia mejor)
         for (let i = 0; i < 5; i++) {
             if (chocado[i]) { v[i] = 0; continue }
             // se olvida de frenar: vuelca acá
@@ -1738,7 +1736,8 @@ Item {
                     // panza arriba queda apoyado en el techo
                     pivot: Qt.vector3d(0, 17, 0)
                     eulerRotation.z: lugar.c ? lugar.c.roll * lugar.c.lado : 0
-                    y: lugar.c ? lugar.c.y + Math.max(0, m.techo - 34) * (1 - Math.cos(lugar.c.roll * Math.PI / 180)) / 2 : 0
+                    // (Qt corre el modelo hacia abajo lo que mide el pivote: se compensa con los 17)
+                    y: 17 + (lugar.c ? lugar.c.y + Math.max(0, m.techo - 34) * (1 - Math.cos(lugar.c.roll * Math.PI / 180)) / 2 : 0)
                     // faros: fuertes de noche, medianos al atardecer, suaves de día (apagados si volcó)
                     faros: lugar.c ? 0 : [0.25, 0.6, 1, 0.35][r.cielo]
                     luzReal: r.calidad === 2          // alta: SpotLight (luz baja); media y baja: haces en el piso
