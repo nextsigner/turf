@@ -535,7 +535,7 @@ Item {
             // el reproductor y cuándo, y se interpola con el reloj
             property real posMs: 0
             property real posCuando: 0
-            onPositionChanged: { posMs = position; posCuando = Date.now() }
+            onPositionChanged: { posMs = lim.position; posCuando = Date.now() }
             function segundos() {
                 if (playbackState !== MediaPlayer.PlayingState || duration <= 0) return -1
                 return ((posMs + (Date.now() - posCuando)) % duration) / 1000
