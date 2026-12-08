@@ -621,7 +621,14 @@ Item {
             if (f < 1.0 && f <= factorVel(x - paso) && f < factorVel(x + paso)) {
                 let e = x                                   // donde empieza a frenar
                 while (e > x - 900 && factorVel(e - paso) < 1.3) e -= paso
-                if (res.length === 0 || x - res[res.length - 1].m > 600) res.push({ m: x, e: e })
+                // (en una curva larga y pareja, como las del óvalo, hay varios "mínimos" casi
+                // iguales: se cuenta como una sola curva si no volvió a ser recta entre medio)
+                let ant = res.length ? res[res.length - 1] : null, misma = false
+                if (ant) {
+                    misma = Math.abs(ant.f - f) < 0.03
+                    for (let y = ant.m; y < x && misma; y += paso) if (factorVel(y) >= 1.15) misma = false
+                }
+                if (!misma && (!ant || x - ant.m > 600)) res.push({ m: x, e: e, f: f })
             }
         }
         return res
