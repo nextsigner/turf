@@ -35,6 +35,7 @@ Item {
     // elegidos en el submenú de main.qml (-1 = al azar en cada carrera)
     property int pistaFija: -1
     property int cieloFijo: -1
+    property bool forzarVuelco: false            // (submenú) que siempre vuelque alguno
     readonly property var circ: Circuitos.pistas[nPista]
     readonly property int vueltas: circ.vueltas
     readonly property real largoVuelta: circ.largo            // una vuelta (en la recta: hasta la llegada)
@@ -636,7 +637,7 @@ Item {
     function planearVuelcos() {
         vuelcoEn = [-1, -1, -1, -1, -1]; chocado = [false, false, false, false, false]
         chq = [null, null, null, null, null]; nChocados = 0; camChoque = -1; camChoqueK = 0
-        if (esRecta || Math.random() >= 0.7) return
+        if (esRecta || (!forzarVuelco && Math.random() >= 0.7)) return
         let n = Math.random() < 0.15 ? 2 : 1
         let curvas = curvasDelCircuito()
         if (curvas.length === 0) return

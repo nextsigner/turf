@@ -40,6 +40,7 @@ Window {
     property bool verSubAutos: false
     property int pistaAutos: -1
     property int cieloAutos: -1
+    property bool forzarVuelco: false   // submenú de autos: que siempre vuelque alguno (Gálvez y óvalo)
 
     function cargar() {
         errorCarga = ""
@@ -60,7 +61,7 @@ Window {
             return
         }
         let props = { fs: Qt.binding(function() { return w.fs }), wa: wa, ajustes: ajustes }
-        if (juego === "autos") { props.pistaFija = pistaAutos; props.cieloFijo = cieloAutos }
+        if (juego === "autos") { props.pistaFija = pistaAutos; props.cieloFijo = cieloAutos; props.forzarVuelco = forzarVuelco }
         let o = c.createObject(contenedor, props)
         if (!o) {
             errorCarga = "Error al crear " + archivo() + ":\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes()
@@ -327,6 +328,40 @@ Window {
                     detalles: ["Uno distinto en cada carrera", "", "", "", ""]
                     elegida: w.cieloAutos + 1
                     onElegir: (i) => w.cieloAutos = i - 1
+                }
+                // casilla con tilde: forzar vuelco
+                Rectangle {
+                    width: parent.width
+                    height: filaVuelco.implicitHeight + w.fs
+                    color: "black"; border.color: "white"; border.width: 2; radius: w.fs * 0.4
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.name: "Forzar vuelco"
+                    Accessible.checkable: true
+                    Accessible.checked: w.forzarVuelco
+                    Accessible.onPressAction: w.forzarVuelco = !w.forzarVuelco
+                    Accessible.onToggleAction: w.forzarVuelco = !w.forzarVuelco
+                    Row {
+                        id: filaVuelco
+                        anchors.left: parent.left; anchors.leftMargin: w.fs * 0.6
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: w.fs * 0.6
+                        Rectangle {
+                            width: w.fs * 1.8; height: width
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: "black"; border.color: w.forzarVuelco ? "#ffd040" : "white"; border.width: 3; radius: w.fs * 0.25
+                            Text {
+                                anchors.centerIn: parent
+                                text: "✔"; visible: w.forzarVuelco
+                                color: "#ffd040"; font.bold: true; font.pixelSize: w.fs * 1.4
+                            }
+                        }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text { text: "Forzar vuelco"; color: w.forzarVuelco ? "#ffd040" : "white"; font.bold: true; font.pixelSize: w.fs * 1.2 }
+                            Text { text: "Siempre vuelca alguno (solo Gálvez y óvalo)"; color: "#c0c0c0"; font.bold: true; font.pixelSize: w.fs * 0.75 }
+                        }
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: w.forzarVuelco = !w.forzarVuelco }
                 }
                 Opcion { texto: "▶  Jugar"; onClick: w.elegir("autos") }
                 Opcion { texto: "Volver"; onClick: w.verSubAutos = false }
