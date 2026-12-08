@@ -153,8 +153,9 @@ Node {
         cullMode: Material.NoCulling
         depthDrawMode: Material.NeverDepthDraw
     }
-    // caños de escape de cada modelo (x: + izquierda, - derecha): auto1 a la izquierda, auto3 doble
-    readonly property var escapes: ({ "auto1": [15], "auto2": [-15], "auto3": [-15, 15], "auto4": [-15] })
+    // caños de escape de cada modelo (x: + izquierda, - derecha): auto1 doble a la izquierda (uno al
+    // lado del otro), Golf uno más al centro, auto3 doble (uno a cada lado)
+    readonly property var escapes: ({ "auto1": [15, 6], "auto2": [-6], "auto3": [-15, 15], "auto4": [-15] })
     Repeater3D {
         model: a.escapes[a.modelo] || [-15]
         delegate: Node {
