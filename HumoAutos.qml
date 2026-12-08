@@ -107,9 +107,4 @@ Node {
             }
         }
     }
-    Timer {
-        interval: 3000; repeat: true
-        running: h.carrera && h.carrera.estado === "carrera"
-        onTriggered: console.warn("[turf] humo: partículas vivas", sistema.loggingData.particlesUsed, "de", sistema.loggingData.particlesMax)
-    }
 }

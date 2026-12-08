@@ -78,9 +78,4 @@ Node {
         }
     }
     // diagnóstico (ver el log de Runik): partículas vivas cada 3 segundos mientras corren
-    Timer {
-        interval: 3000; repeat: true
-        running: p.carrera && p.carrera.estado === "carrera"
-        onTriggered: console.warn("[turf] polvo: partículas vivas", sistema.loggingData.particlesUsed, "de", sistema.loggingData.particlesMax)
-    }
 }

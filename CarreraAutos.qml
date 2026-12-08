@@ -501,7 +501,6 @@ Item {
             loops: MediaPlayer.Infinite
             pitchCompensation: false          // que al acelerar suba el tono (como un motor de verdad)
             playbackRate: r.rates[index]
-            Component.onCompleted: if (index === 0) console.warn("[turf] motores: compensación de tono", pitchCompensationAvailability, "(0 siempre, 1 se puede apagar, 2 no hay)")
             audioOutput: AudioOutput {
                 device: salida.device
                 volume: {
@@ -665,7 +664,6 @@ Item {
             ve[autos[k]] = enCurva(cs[k])
         }
         vuelcoEn = ve
-        console.warn("[turf] vuelcos planeados:", JSON.stringify(ve))
     }
     // sonido del vuelco (golpes y chapa) y del fuego, según la distancia a la cámara
     function sonarChoque(q) {
@@ -1809,7 +1807,7 @@ Item {
         Loader3D {
             active: r.ajustes ? r.ajustes.particulas : true
             source: Qt.resolvedUrl("HumoAutos.qml")
-            onLoaded: { item.carrera = r; console.warn("[turf] partículas cargadas (HumoAutos.qml)") }
+            onLoaded: item.carrera = r
             onStatusChanged: if (status === Loader3D.Error) console.warn("[turf] no se pudieron cargar las partículas (HumoAutos.qml): ¿Runik sin QtQuick3D.Particles3D?")
         }
         // fuego y humo negro de los volcados
