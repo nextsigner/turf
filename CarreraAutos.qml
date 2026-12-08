@@ -192,7 +192,9 @@ Item {
     property var frenadas: [0, 0, 0, 0, 0]          // 0..1: cuánto frena cada auto (humo de las gomas)
     property var chispas: [0, 0, 0, 0, 0]           // 1 si pasa por el piano en una curva (chispas)
     property var qs: []                             // posición y rumbo de cada auto (posAuto), una vez por cuadro
-    function calcularQs() { qs = [0, 1, 2, 3, 4].map(i => posAuto(i, ss[i])) }
+    function calcularQs() {
+        qs = [0, 1, 2, 3, 4].map(i => chocado[i] && chq[i] ? { x: chq[i].x, z: chq[i].z, tx: chq[i].tx, tz: chq[i].tz, yaw: chq[i].yaw } : posAuto(i, ss[i]))
+    }
     function carrilesReiniciar() {
         desvios = [-100, -50, 0, 50, 100]; carrilObj = [0, 1, 2, 3, 4]; latVel = [0, 0, 0, 0, 0]
         proxCambio = [0, 0, 0, 0, 0].map(() => 2 + 4 * Math.random())
@@ -394,6 +396,16 @@ Item {
             v = mezclar(v, b, kb, true)
         }
         v = mezclar(v, vistaMeta(), camK)
+        if (camChoque >= 0 && camChoqueK > 0.001 && chq[camChoque]) {
+            let c = chq[camChoque]
+            if (!choqueVista) {
+                // desde donde dejó la pista, un poco atrás y al costado, alto
+                choqueVista = { x: c.x - c.tx * 380 + c.tz * 220, z: c.z - c.tz * 380 - c.tx * 220 }
+            }
+            let w = vistaHacia(choqueVista.x, 150, choqueVista.z, c.x, 10, c.z); w.yaw = girarCerca(w.yaw, v.yaw)
+            let k = camChoqueK * camChoqueK * (3 - 2 * camChoqueK)
+            v = mezclar(v, w, k)
+        }
         if (camLargada > 0 && camLargadaK > 0.001) {
             let k = camLargadaK * camLargadaK * (3 - 2 * camLargadaK)
             let l = vistaLargada(); l.yaw = girarCerca(l.yaw, v.yaw)
@@ -485,6 +497,7 @@ Item {
                     // al cambiar de marcha (sin acelerar un instante) baja
                     // (en la vista libre: ralentí bajito; sube con las vueltas cuando acelera)
                     let libre = r.vistaLibre ? 0.55 + 0.6 * (r.rpms[index] - 0.3) : 1
+                    if (r.chocado[index]) return 0
                     return v * libre * (r.cortes[index] > 0 ? 0.55 : 1) * (0.75 + 0.25 * r.rpms[index]) * (r.escalaTiempo < 0.9 ? 0.45 : 1)
                 }
             }
@@ -588,6 +601,115 @@ Item {
         id: desfasar; interval: 120
         onTriggered: { for (let i = 0; i < 5; i++) { let m = motores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
     }
+    // ---------- Vuelcos (solo Gálvez y óvalo) ----------
+    // En el 70 % de las carreras un auto se olvida de frenar en una curva: sigue derecho, se va
+    // al pasto, da una vuelta y media y queda volcado prendido fuego. En el 15 % de esas, pasa
+    // con 2 autos en 2 curvas distintas. El volcado no llega: queda último (y abandona).
+    property var vuelcoEn: [-1, -1, -1, -1, -1]       // distancia de la largada donde vuelca cada auto (-1 = no)
+    property var chocado: [false, false, false, false, false]
+    property var chq: [null, null, null, null, null]  // {x, z, tx, tz, yaw, vel, rueda, roll, y, t, quieto}
+    property int nChocados: 0
+    property int camChoque: -1                         // auto que muestra la cámara del accidente
+    property real camChoqueT: 0
+    property real camChoqueK: 0
+    property var choqueVista: null
+    function curvasDelCircuito() {
+        // entradas de curva: mínimos de la velocidad que permite la pista (bien cerradas)
+        let L = largoVuelta, paso = 40, res = []
+        for (let x = paso; x < L - paso; x += paso) {
+            let f = factorVel(x)
+            if (f < 1.0 && f <= factorVel(x - paso) && f < factorVel(x + paso)) {
+                let e = x                                   // donde empieza a frenar
+                while (e > x - 900 && factorVel(e - paso) < 1.3) e -= paso
+                if (res.length === 0 || x - res[res.length - 1].m > 600) res.push({ m: x, e: e })
+            }
+        }
+        return res
+    }
+    function planearVuelcos() {
+        vuelcoEn = [-1, -1, -1, -1, -1]; chocado = [false, false, false, false, false]
+        chq = [null, null, null, null, null]; nChocados = 0; camChoque = -1; camChoqueK = 0
+        if (esRecta || Math.random() >= 0.7) return
+        let n = Math.random() < 0.15 ? 2 : 1
+        let curvas = curvasDelCircuito()
+        if (curvas.length === 0) return
+        let autos = [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5)
+        let cs = curvas.slice().sort(() => Math.random() - 0.5).slice(0, Math.min(n, curvas.length))
+        let ve = vuelcoEn.slice()
+        for (let k = 0; k < cs.length; k++) {
+            // en qué vuelta: cualquiera, pero no en los primeros segundos ni pegado a la llegada
+            let opciones = []
+            for (let v = 0; v < vueltas; v++) {
+                let x = v * largoVuelta + cs[k].e + 60
+                if (x > 2500 && x < largo - 1500) opciones.push(x)
+            }
+            if (opciones.length) ve[autos[k]] = opciones[Math.floor(Math.random() * opciones.length)]
+        }
+        vuelcoEn = ve
+        console.warn("[turf] vuelcos planeados:", JSON.stringify(ve))
+    }
+    // sonido del vuelco (golpes y chapa) y del fuego, según la distancia a la cámara
+    function sonarChoque(q) {
+        let d = Math.hypot(q.x - camX, q.z - camZ)
+        sonidoChoque.vol = Math.max(0.35, Math.min(1, 1 - d / 2500))
+        sonidoChoque.stop(); sonidoChoque.play()
+    }
+    MediaPlayer {
+        id: sonidoChoque
+        property real vol: 1
+        source: Qt.resolvedUrl("sonidos/choque.wav")
+        audioOutput: AudioOutput { device: salida.device; volume: sonidoChoque.vol }
+    }
+    Instantiator {
+        id: sonidosFuego
+        model: 5
+        delegate: MediaPlayer {
+            id: fg
+            required property int index
+            readonly property var c: r.chocado[index] ? r.chq[index] : null
+            readonly property bool prendido: c !== null && c.t > 0.8 && (r.estado === "carrera" || r.estado === "fin")
+            source: Qt.resolvedUrl("sonidos/fuego.wav")
+            loops: MediaPlayer.Infinite
+            onPrendidoChanged: prendido ? play() : stop()
+            audioOutput: AudioOutput {
+                device: salida.device
+                volume: fg.c ? 0.7 * Math.max(0.05, Math.min(1, 1 - Math.hypot(fg.c.x - r.camX, fg.c.z - r.camZ) / 1800)) : 0
+            }
+        }
+    }
+    // el auto i vuelca ahora: sale derecho por la tangente
+    function volcar(i, q, vel) {
+        let c = chocado.slice(); c[i] = true; chocado = c; nChocados++
+        let h = chq.slice()
+        h[i] = { x: q.x, z: q.z, tx: q.tx, tz: q.tz, yaw: q.yaw, vel: Math.max(vel, velBase * 0.8), rueda: 0, roll: 0, y: 0, t: 0, quieto: false, lado: Math.random() < 0.5 ? 1 : -1 }
+        chq = h
+        sonarChoque(q)
+        decir(unoDe(["¡" + nombreDe(enCarrera[i]) + " se pasó de largo y volcó!", "¡Se olvidó de frenar " + nombreDe(enCarrera[i]) + "! ¡Volcó en el pasto!"]), true)
+        if (!camaraMeta && orden.length === 0) { camChoque = i; camChoqueT = 0; choqueVista = null; camChoqueK = 1; camSuave = null }
+    }
+    // física del vuelco: desliza derecho; al salir de la pista (unos 0,35 s) empieza a dar vueltas
+    // (una y media, hasta quedar panza arriba), rebota y frena fuerte en el pasto
+    function moverVolcados(dt) {
+        if (nChocados === 0) return
+        let h = chq.slice()
+        for (let i = 0; i < 5; i++) {
+            let c = h[i]; if (!c || c.quieto) continue
+            c = Object.assign({}, c)
+            c.t += dt
+            let enPasto = c.t > 0.35
+            c.vel = Math.max(0, c.vel - (enPasto ? 520 : 160) * dt)
+            let d = c.vel * dt
+            c.x += c.tx * d; c.z += c.tz * d
+            c.rueda += d / radioRueda * 180 / Math.PI
+            if (enPasto && c.roll < 540) c.roll = Math.min(540, c.roll + d * 1.15 + 260 * dt)
+            c.y = c.roll < 540 ? 16 * Math.abs(Math.sin(c.roll * Math.PI / 180)) : 0
+            c.yaw += (enPasto ? c.lado * 40 * dt * Math.min(1, c.vel / velBase) : 0)
+            if (c.vel <= 0 && c.roll >= 540) c.quieto = true
+            h[i] = c
+        }
+        chq = h
+    }
+
     // ---------- Manejo: frenadas antes de las curvas, aceleración por marcha y rebufo ----------
     // fvAct: el factor de velocidad que lleva de verdad cada auto. Frena ANTES de una curva (mira
     // hacia adelante: a qué velocidad puede ir para llegar frenando a la de la curva) y al salir
@@ -668,6 +790,7 @@ Item {
     function actualizarMotores(s, dt) {
         let rp = rpms.slice(), mc = marchas.slice(), ct = cortes.slice()
         for (let i = 0; i < 5; i++) {
+            if (chocado[i]) { rp[i] = 0.3; continue }
             let G = llego[i] ? Math.max(1, mc[i] - 0.5) : marchaIdeal(i, s[i])
             let m = Math.floor(G), u = G - m
             if (m > mc[i]) { ct[i] = 0.14; if (Math.random() < 0.25) petardear(i, 0.5) }   // sube: corte (y a veces un petardo)
@@ -989,6 +1112,8 @@ Item {
         apuestas = []
         resultados = ({})
         llego = [false, false, false, false, false]
+        vuelcoEn = [-1, -1, -1, -1, -1]; chocado = [false, false, false, false, false]
+        chq = [null, null, null, null, null]; nChocados = 0; camChoque = -1; camChoqueK = 0
         ranking = ""
         metrosFaltan = largo * metrosPorUnidad
         camS = 0; camDist = camMin; bordo = false; bordoHecho = false; bordoT = 0; camBordo = 0; bordoVista = null; camSuave = null
@@ -1032,6 +1157,7 @@ Item {
         relatoReiniciar()
         cuotasCarrera = cuotas()
         carrilesReiniciar()
+        planearVuelcos()
         calcularQs()
         luces = 0
         frenadas = [0, 0, 0, 0, 0]; chispas = [0, 0, 0, 0, 0]
@@ -1072,8 +1198,8 @@ Item {
         let s = ss.slice(), v = vs.slice(), g = giros.slice()
         // regulador: que el puntero llegue en tiempoCarrera
         if (tCarrera > 3 && orden.length === 0) {
-            let li = 0
-            for (let i = 1; i < 5; i++) if (s[i] > s[li]) li = i
+            let li = -1
+            for (let i = 0; i < 5; i++) if (!chocado[i] && (li < 0 || s[i] > s[li])) li = i
             let necesita = (largo - s[li]) / Math.max(0.3, tiempoCarrera - tCarrera)
             // (lo que falta se recorre con la aceleración que viene: se usa su promedio armónico)
             let falta = Math.max(1, largo - s[li])
@@ -1083,7 +1209,15 @@ Item {
         }
         let o = orden
         let s0 = s.slice(), fva = fvAct.slice()
+        moverVolcados(dt)
         for (let i = 0; i < 5; i++) {
+            if (chocado[i]) { v[i] = 0; continue }
+            // se olvida de frenar: vuelca acá
+            if (vuelcoEn[i] >= 0 && s[i] >= vuelcoEn[i]) {
+                let q = qs.length === 5 ? qs[i] : posAuto(i, s[i])
+                volcar(i, q, v[i] * kVel * fva[i])
+                v[i] = 0; continue
+            }
             let meta
             if (!llego[i]) {
                 cambio[i] -= dt
@@ -1107,6 +1241,8 @@ Item {
         }
         // nadie pisa al de adelante en su franja: del primero al último, cada uno queda detrás
         let d = desvios.slice(), c = carrilObj.slice(), lv = latVel.slice(), pc = proxCambio.slice()
+        // (los volcados quedan "lejos" de todos los carriles: no estorban a nadie)
+        for (let i = 0; i < 5; i++) if (chocado[i]) { d[i] = 100000 + i * 1000; lv[i] = 0 }
         let porS = [0, 1, 2, 3, 4].sort((a, b) => s[b] - s[a])
         for (let a = 1; a < 5; a++) {
             let i = porS[a]
@@ -1120,6 +1256,7 @@ Item {
         }
         // cambios de carril
         for (let i = 0; i < 5; i++) {
+            if (chocado[i]) continue
             pc[i] -= dt
             let enCambio = Math.abs(d[i] - desvioCarril(c[i])) > 2
             // curva que viene: hacia qué lado está la cuerda (+1 = carriles altos, -1 = bajos, 0 = recta)
@@ -1187,20 +1324,25 @@ Item {
             let f = orden.length < 5 ? Math.max(0, Math.min(1, (baja - 0.06) * 4)) * Math.min(1, v[i] / velBase) : 0
             // largada: patinan las gomas el primer segundo y medio
             if (tCarrera < tPatinar) f = Math.max(f, 1 - tCarrera / tPatinar)
+            if (chocado[i]) f = chq[i] && !chq[i].quieto && chq[i].vel > 60 ? 1 : 0     // patina mientras vuelca
             fr.push(f)
             // chispas: por el carril de afuera o de adentro (pisa el piano) en cualquier curva
-            ch.push(Math.abs(d[i]) >= 95 && Math.abs(curva(s[i])) > 1 / 1300 && v[i] > velBase * 0.4 ? 1 : 0)
+            ch.push(!chocado[i] && Math.abs(d[i]) >= 95 && Math.abs(curva(s[i])) > 1 / 1300 && v[i] > velBase * 0.4 ? 1 : 0)
         }
         frenadas = fr; chispas = ch
         for (let i = 0; i < 5; i++) {
             // las ruedas giran según lo que recorre el auto
-            g[i] = (g[i] + (s[i] - s0[i]) / radioRueda * 180 / Math.PI) % 360
+            g[i] = chocado[i] && chq[i] ? chq[i].rueda % 360 : (g[i] + (s[i] - s0[i]) / radioRueda * 180 / Math.PI) % 360
             if (!llego[i] && s[i] >= largo) {
                 llego[i] = true
                 o = o.concat([i])
                 if (o.length === 1) tGanador = tCarrera
                 if (o.length === 1) decir("¡Ganó el número " + enCarrera[i] + ", " + nombreDe(enCarrera[i]) + "!", true)
             }
+        }
+        if (nChocados > 0 && o.length === 5 - nChocados) {
+            let vol = [0, 1, 2, 3, 4].filter(i => chocado[i]).sort((a, b) => s[b] - s[a])
+            o = o.concat(vol)
         }
         actualizarMotores(s, dtReal)
         ss = s; vs = v; giros = g
@@ -1215,6 +1357,7 @@ Item {
             if (la >= 0 && lb >= 0) return la - lb
             if (la >= 0) return -1
             if (lb >= 0) return 1
+            if (chocado[a] !== chocado[b]) return chocado[a] ? 1 : -1
             return s[b] - s[a]
         })
         let txt = []
@@ -1223,7 +1366,7 @@ Item {
         let pn = idx.map(i => enCarrera[i])
         if (pn.join() !== posiciones.join()) posiciones = pn       // así la tabla no se recalcula en cada cuadro
         relatar(idx, s, 150, dt)
-        let punta = Math.max.apply(null, s)
+        let punta = Math.max.apply(null, s.filter((x, i) => !chocado[i]))
         metrosFaltan = Math.round(Math.max(0, (largo - punta) * metrosPorUnidad) / 5) * 5    // de a 5 m: el texto no cambia en cada cuadro
         let vu = Math.min(vueltas, Math.floor(punta / largoVuelta) + 1)
         if (vu !== vueltaPuntero) {
@@ -1236,6 +1379,7 @@ Item {
         // saltos cuando uno entra o sale del grupo.
         let mx = punta, suma = 0, sv = 0, pes = 0, mn = mx
         for (let i = 0; i < 5; i++) {
+            if (chocado[i]) continue
             let w = Math.max(0, Math.min(1, (1600 - (mx - s[i])) / 1000))
             if (w <= 0) continue
             suma += s[i] * w; sv += v[i] * factorVel(s[i]) * w; pes += w
@@ -1248,8 +1392,8 @@ Item {
 
         // último segundo (real, ya en cámara lenta): la cámara se va a la línea de llegada, horizontal
         if (!camaraMeta && orden.length === 0) {
-            let li = 0
-            for (let i = 1; i < 5; i++) if (s[i] > s[li]) li = i
+            let li = -1
+            for (let i = 0; i < 5; i++) if (!chocado[i] && (li < 0 || s[i] > s[li])) li = i
             if ((largo - s[li]) / Math.max(v[li] * kVel * factorVel(s[li]) * factorAcel(s[li]), 1) < segMeta * lento) camaraMeta = true
         }
         // pasa despacio (más o menos en un segundo)
@@ -1260,10 +1404,11 @@ Item {
         let puntaS = Math.max.apply(null, s), listoBordo = !bordoHecho && puntaS > (vueltas > 1 ? largoVuelta * 0.92 : largo * 0.35)
         // (solo cuando el último va más o menos para el mismo lado que mira la cámara: así no gira tanto)
         let giroBordo = 999
-        if (!bordo && listoBordo) { let ys = vistaSeguir(camS, camDist).yaw; giroBordo = Math.abs(girarCerca(vistaBordo(idx[4]).yaw, ys) - ys) }
+        let ultimoVivo = idx[4 - nChocados]
+        if (!bordo && listoBordo) { let ys = vistaSeguir(camS, camDist).yaw; giroBordo = Math.abs(girarCerca(vistaBordo(ultimoVivo).yaw, ys) - ys) }
         // (si en 10 s no se dio que vaya para el mismo lado, entra igual)
         if (!bordo && listoBordo && (giroBordo < 75 || puntaS > (vueltas > 1 ? largoVuelta * 1.25 : largo * 0.5)) && !camaraMeta && orden.length === 0) {
-            bordo = true; bordoHecho = true; bordoT = 0; bordoCarril = idx[4]; bordoVista = null
+            bordo = true; bordoHecho = true; bordoT = 0; bordoCarril = ultimoVivo; bordoVista = null
         } else if (bordo && (bordoT > 5 || camaraMeta || orden.length > 0)) { bordo = false; bordoT = 0 }
         camBordo += ((bordo ? 1 : 0) - camBordo) * Math.min(1, dtReal * 1.2)
         // la vista a bordo también se suaviza (si no, en las curvas cerradas gira de golpe)
@@ -1273,6 +1418,11 @@ Item {
             // siempre cerca del anterior (así nunca salta de 179° a -179°)
             vb.yaw = girarCerca(vb.yaw, bordoVista ? bordoVista.yaw : vistaSeguir(camS, camDist).yaw)
             bordoVista = bordoVista ? mezclar(bordoVista, vb, Math.min(1, dtReal * 3), true) : vb
+        }
+        // cámara del accidente: 4 s mirando el vuelco (corte de golpe), después vuelve suave
+        if (camChoque >= 0) {
+            camChoqueT += dtReal
+            if (camChoqueT > 4 || camaraMeta) { camChoqueK = Math.max(0, camChoqueK - dtReal / 1.4); if (camChoqueK <= 0) camChoque = -1 }
         }
         // vista de largada: termina el humo de las gomas y vuelve suave (en 1,6 s) a la de siempre
         if (camLargada > 0 && tCarrera > tPatinar) {
@@ -1558,22 +1708,38 @@ Item {
             onLoaded: { item.carrera = r; console.warn("[turf] partículas cargadas (HumoAutos.qml)") }
             onStatusChanged: if (status === Loader3D.Error) console.warn("[turf] no se pudieron cargar las partículas (HumoAutos.qml): ¿Runik sin QtQuick3D.Particles3D?")
         }
+        // fuego y humo negro de los volcados
+        Loader3D {
+            active: r.ajustes ? r.ajustes.particulas : true
+            source: Qt.resolvedUrl("FuegoAutos.qml")
+            onLoaded: item.carrera = r
+            onStatusChanged: if (status === Loader3D.Error) console.warn("[turf] no se pudo cargar FuegoAutos.qml")
+        }
         // los 5 autos de esta carrera
         Repeater3D {
             model: 5
-            delegate: Auto {
+            delegate: Node {
+                id: lugar
                 required property int index
                 readonly property var q: r.qs.length === 5 ? r.qs[index] : r.posAuto(index, r.ss[index])
-                // faros: fuertes de noche, medianos al atardecer, suaves de día
-                faros: [0.25, 0.6, 1, 0.35][r.cielo]
-                luzReal: r.calidad === 2          // alta: SpotLight (luz baja); media y baja: haces en el piso
-                numero: r.enCarrera[index]
-                color: r.colores[r.enCarrera[index] - 1]
+                readonly property var c: r.chocado[index] ? r.chq[index] : null
                 x: q.x
                 z: q.z
                 eulerRotation.y: q.yaw
-                giro: r.giros[index]
-                direccion: r.direccionDe(index)
+                Auto {
+                    // vuelco: gira sobre su largo (alrededor del medio de su altura) y rebota;
+                    // panza arriba queda apoyado en el techo
+                    pivot: Qt.vector3d(0, 17, 0)
+                    eulerRotation.z: lugar.c ? lugar.c.roll * lugar.c.lado : 0
+                    y: lugar.c ? lugar.c.y + Math.max(0, m.techo - 34) * (1 - Math.cos(lugar.c.roll * Math.PI / 180)) / 2 : 0
+                    // faros: fuertes de noche, medianos al atardecer, suaves de día (apagados si volcó)
+                    faros: lugar.c ? 0 : [0.25, 0.6, 1, 0.35][r.cielo]
+                    luzReal: r.calidad === 2          // alta: SpotLight (luz baja); media y baja: haces en el piso
+                    numero: r.enCarrera[lugar.index]
+                    color: r.colores[r.enCarrera[lugar.index] - 1]
+                    giro: r.giros[lugar.index]
+                    direccion: lugar.c ? 0 : r.direccionDe(lugar.index)
+                }
             }
         }
     }
@@ -2046,7 +2212,7 @@ Item {
                     required property int index
                     width: res.width; horizontalAlignment: Text.AlignHCenter
                     color: "white"; font.bold: true; font.pixelSize: r.fs
-                    text: (index + 1) + "º  " + r.enCarrera[r.orden[index]] + " " + r.nombreDe(r.enCarrera[r.orden[index]])
+                    text: (index + 1) + "º  " + r.enCarrera[r.orden[index]] + " " + r.nombreDe(r.enCarrera[r.orden[index]]) + (r.chocado[r.orden[index]] ? "  (volcó)" : "")
                     Accessible.role: Accessible.StaticText; Accessible.name: text
                 }
             }

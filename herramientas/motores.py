@@ -6,6 +6,8 @@
 #                                      cada uno rebota contra el limitador a otro ritmo
 #   sonidos/gomas.wav                  chirrido de neumáticos patinando, en loop
 #   sonidos/petardo1..3.wav            petardeos del escape (al rebajar)
+#   sonidos/choque.wav                 vuelco: golpes contra el piso y chapa que se arruga
+#   sonidos/fuego.wav                  fuego crepitando, en loop
 #   sonidos/rodadura.wav               rodadura de las gomas, viento y silbido de la caja, en loop
 #                                      (el juego lo acelera según la velocidad del auto más cercano)
 # Uso, desde la raíz del repo:  python3 herramientas/motores.py
@@ -190,6 +192,39 @@ def rodadura(segundos=3.0):
     return y
 
 
+def choque():
+    """Un vuelco: golpes graves contra el piso (uno por cada media vuelta), chapa que se arruga
+    (resonancias metálicas), vidrios y el auto que se arrastra hasta quedar quieto."""
+    n = int(2.6 * SR); y = np.zeros(n)
+    for k, (t0, g) in enumerate(((0.05, 1.0), (0.45, 0.9), (0.85, 0.8), (1.25, 0.6))):
+        i = int(t0 * SR); L = int(0.35 * SR); t = np.arange(L) / SR
+        golpe = np.sin(2 * np.pi * (60 + 30 * rng.random()) * t) * np.exp(-t / 0.05) * 2.2
+        ruido = rng.standard_normal(L) * np.exp(-t / 0.03)
+        chapa = sum(np.sin(2 * np.pi * f * t + rng.uniform(0, 6)) * np.exp(-t / rng.uniform(0.08, 0.2)) * a
+                    for f, a in ((rng.uniform(280, 420), 0.5), (rng.uniform(700, 1100), 0.35), (rng.uniform(1600, 2600), 0.25)))
+        vidrio = filtro(rng.standard_normal(L), [3500, 9000], 'band') * np.exp(-t / 0.12) * (0.6 if k == 0 else 0.2)
+        y[i:i + L] += g * (golpe + filtro(ruido, [100, 4000], 'band') * 1.2 + chapa + vidrio)
+    # arrastre en el pasto/tierra hasta parar
+    i = int(1.3 * SR); L = n - i; t = np.arange(L) / SR
+    y[i:] += filtro(rng.standard_normal(L), [150, 1500], 'band') * 0.5 * np.clip(1 - t / 1.1, 0, 1) ** 2
+    return np.tanh(y * 0.9)
+
+
+def fuego(segundos=3.0):
+    """Fuego: rugido grave (llamas) y crepitar (chasquidos sueltos)."""
+    n = int(segundos * SR); total = 3 * n
+    rugido = filtro(rng.standard_normal(total), 350, 'low', 3); rugido /= np.abs(rugido).max()
+    mod = filtro(rng.standard_normal(total), 3, 'low'); mod = 0.7 + 0.3 * mod / np.abs(mod).max()
+    y = rugido * mod * 0.8
+    cl = np.zeros(total)
+    for i in rng.integers(0, total - 400, int(segundos * 3 * 35)):
+        L = int(rng.uniform(40, 300)); cl[i:i + L] += rng.standard_normal(L) * np.exp(-np.arange(L) / (L / 4)) * rng.uniform(0.2, 1)
+    y += filtro(cl, [800, 7000], 'band') * 0.8
+    c = int(0.1 * SR); seg = y[n:2 * n + c]; y = seg[:n].copy()
+    y[:c] = seg[:c] * np.linspace(0, 1, c) + seg[n:n + c] * np.linspace(1, 0, c)
+    return np.tanh(y)
+
+
 if __name__ == '__main__':
     # vueltas de grabación (el juego usa 0,72 de las vueltas máximas = playbackRate 1), cilindros,
     # resonancias del escape, desparejo entre cilindros, aspereza, turbo
@@ -212,3 +247,5 @@ if __name__ == '__main__':
     for i, pops in enumerate((3, 4, 2), 1):
         guardar(f'sonidos/petardo{i}.wav', petardo(pops)); print('petardo', i)
     guardar('sonidos/rodadura.wav', rodadura()); print('rodadura')
+    guardar('sonidos/choque.wav', choque()); print('choque')
+    guardar('sonidos/fuego.wav', fuego()); print('fuego')
