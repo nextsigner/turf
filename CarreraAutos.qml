@@ -457,23 +457,22 @@ Item {
     function elegirSalida() {
         let outs = dispositivos.audioOutputs
         let elegido = null
-        const prefer = [/bluetooth|a2dp|\bbt\b|buds|airpods|headset|auricular|headphone/i, /usb/i]
+        // 1º pantalla externa (Smart Connect, HDMI, transmisión), 2º Bluetooth, 3º USB. Si no hay
+        // ninguna, la salida por defecto del sistema: así Android la manda solo a la pantalla
+        // inalámbrica cuando está conectada (antes se elegía a mano otra salida y eso lo forzaba
+        // al parlante del celular)
+        const prefer = [/hdmi|display|pantalla|cast|remote|submix|wireless|miracast|smart.?connect|\btv\b|televis/i,
+                        /bluetooth|a2dp|\bbt\b|buds|airpods|headset|auricular|headphone/i, /usb/i]
         for (const re of prefer) {
             for (let i = 0; i < outs.length && !elegido; i++)
                 if (re.test(outs[i].description) || re.test(String(outs[i].id))) elegido = outs[i]
             if (elegido) break
         }
-        if (!elegido) {
-            // cualquier salida que no sea el parlante o el auricular del propio celular
-            const interno = /built.?in|speaker|altavoz|earpiece|telephon|interno|phone/i
-            for (let i = 0; i < outs.length && !elegido; i++)
-                if (!interno.test(outs[i].description)) elegido = outs[i]
-        }
         if (!elegido) elegido = dispositivos.defaultAudioOutput
         let antes = nombreSalida
         salida.device = elegido
         nombreSalida = elegido.description
-        console.log("Audio por:", nombreSalida, "| disponibles:", outs.map(o => o.description).join(", "))
+        console.warn("[turf] audio por:", nombreSalida, "| disponibles:", outs.map(o => o.description).join(", "))
         if (antes !== "" && antes !== nombreSalida && musica.playbackState === MediaPlayer.PlayingState) {
             musica.pause(); musica.play()     // reabrir la salida en el dispositivo nuevo
         }
