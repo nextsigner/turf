@@ -158,7 +158,7 @@ Node {
         position: Qt.vector3d(-15, 8, -a.m.punta + 2)
         // largo y ancho según el momento (con un poco de temblor)
         // (ancho en x e y, largo en z: el plano queda a lo largo del auto)
-        scale: Qt.vector3d(0.12 + 0.05 * a.llama, 0.12 + 0.05 * a.llama, 0.18 + 0.27 * a.llama)
+        scale: Qt.vector3d(0.12 + 0.05 * a.llama, 0.12 + 0.05 * a.llama, 0.09 + 0.135 * a.llama)
         Node {
             Model { source: "#Rectangle"; eulerRotation.x: -90; y: 0; z: -50; materials: [matLlama] }
         }
