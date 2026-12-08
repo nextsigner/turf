@@ -558,7 +558,7 @@ Item {
                 let m = limitadores.objectAt(i)
                 if (!m) continue
                 // en la vista libre solo el que está cortando
-                if (r.vistaLibre && !(i === r.aceleron || r.fundidoCorte[i] > 0.3)) continue
+                if (r.vistaLibre && !(r.cortando.indexOf(i) >= 0 || r.fundidoCorte[i] > 0.3)) continue
                 let t = m.segundos()
                 if (t < 0) continue
                 let ts = Cortes.tiempos[i % 5], k = 0
@@ -594,7 +594,8 @@ Item {
     // vista libre (antes de largar): de vez en cuando un auto al azar pega un corte, de a uno
     // (mientras tanto, todos los motores en ralentí; el que corta sube de vueltas y al terminar
     // el corte se apaga suave y las vueltas bajan de a poco hasta el ralentí)
-    property int aceleron: -1                    // auto que está sonando (-1 = ninguno)
+    property var cortando: [-1, -1]               // autos que están cortando ahora (hasta 2 a la vez)
+    readonly property int aceleron: cortando[0] >= 0 ? cortando[0] : cortando[1]   // (alguno cortando: -1 = ninguno)
     property var fundidoCorte: nArr(0)   // volumen del corte de cada auto (1 cortando, baja al terminar)
     Timer {                                      // al entrar a la vista libre: motores en ralentí
         interval: 300
@@ -606,7 +607,7 @@ Item {
         onTriggered: {
             let dt = Math.min(frameTime, 0.05), rp = r.rpms.slice(), fc = r.fundidoCorte.slice()
             for (let i = 0; i < nAutos; i++) {
-                if (i === r.aceleron) { fc[i] = 1; rp[i] += (1 - rp[i]) * Math.min(1, dt * 8) }
+                if (r.cortando.indexOf(i) >= 0) { fc[i] = 1; rp[i] += (1 - rp[i]) * Math.min(1, dt * 8) }
                 else {
                     if (fc[i] > 0) {
                         fc[i] = Math.max(0, fc[i] - dt / 0.35)
@@ -618,29 +619,43 @@ Item {
             r.rpms = rp; r.fundidoCorte = fc
         }
     }
-    Timer {
-        id: acelerones
+    // dos "manos" que aceleran por su cuenta: casi siempre corta uno, pero a veces se pisan y
+    // cortan 2 juntos (nunca el mismo auto)
+    component Acelerador: Timer {
+        property int slot: 0
+        property real pausaMin: 0.8
+        property real pausaMax: 2.2
         running: r.vistaLibre
-        interval: 2000
+        interval: 1500
         onRunningChanged: {
-            if (!running && r.aceleron >= 0) { let m = limitadores.objectAt(r.aceleron); if (m) m.stop(); r.aceleron = -1 }
+            if (!running && r.cortando[slot] >= 0) {
+                let m = limitadores.objectAt(r.cortando[slot]); if (m) m.stop()
+                let c = r.cortando.slice(); c[slot] = -1; r.cortando = c
+            }
             if (!running) r.fundidoCorte = nArr(0)
-            if (running) interval = 1200 + Math.random() * 1500
+            if (running) interval = 1000 * (pausaMin + Math.random() * (pausaMax - pausaMin))
         }
         onTriggered: {
-            if (r.aceleron >= 0) {
-                r.aceleron = -1                                   // (se apaga suave: ver FrameAnimation)
-                interval = 1500 + Math.random() * 3000           // silencio hasta el próximo
+            let c = r.cortando.slice()
+            if (c[slot] >= 0) {
+                c[slot] = -1                                       // (se apaga suave: ver FrameAnimation)
+                interval = 1000 * (pausaMin + Math.random() * (pausaMax - pausaMin))
             } else {
-                let i = Math.floor(Math.random() * 5), m = limitadores.objectAt(i)
-                let fc = r.fundidoCorte.slice(); fc[i] = 1; r.fundidoCorte = fc
-                if (m) { m.play(); if (m.duration > 0) m.position = Math.floor(Math.random() * m.duration) }
-                r.aceleron = i
-                interval = 700 + Math.random() * 1300            // cuánto dura el corte
+                let libres = r.idxs().filter(k => c.indexOf(k) < 0 && r.fundidoCorte[k] < 0.3)
+                if (libres.length) {
+                    let i = libres[Math.floor(Math.random() * libres.length)], m = limitadores.objectAt(i)
+                    let fc = r.fundidoCorte.slice(); fc[i] = 1; r.fundidoCorte = fc
+                    if (m) { m.play(); if (m.duration > 0) m.position = Math.floor(Math.random() * m.duration) }
+                    c[slot] = i
+                }
+                interval = 600 + Math.random() * 1200              // cuánto dura el corte
             }
+            r.cortando = c
             restart()
         }
     }
+    Acelerador { slot: 0; pausaMin: 0.6; pausaMax: 1.8 }
+    Acelerador { slot: 1; pausaMin: 1.2; pausaMax: 3.5 }
     Timer {
         id: desfasarCorte; interval: 120
         onTriggered: { for (let i = 0; i < nAutos; i++) { let m = limitadores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
