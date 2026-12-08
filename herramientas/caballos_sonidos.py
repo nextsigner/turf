@@ -2,7 +2,8 @@
 #   sonidos/galope.wav           galope de un caballo en la pista de tierra, en loop: 8 trancos a
 #                                2,08 trancos por segundo (la velocidad de base). El juego lo acelera
 #                                o frena (playbackRate) según la velocidad de cada caballo.
-#   sonidos/relincho1..3.wav     relinchos (el caballo que se para en dos patas en la gatera)
+#   (los relinchos de sonidos/relincho1..4.wav ya no salen de acá: son grabaciones recortadas de un
+#    video; con --relinchos se generan los sintéticos de antes)
 # Uso, desde la raíz del repo:  python3 herramientas/caballos_sonidos.py
 import numpy as np, wave
 from scipy.signal import butter, lfilter, iirpeak
@@ -74,6 +75,7 @@ def relincho(semilla, largo=1.5):
 
 
 if __name__ == '__main__':
+    import sys
     guardar('sonidos/galope.wav', galope()); print('galope')
-    for i, sem in enumerate((3, 8, 15), 1):
+    for i, sem in enumerate((3, 8, 15) if '--relinchos' in sys.argv else (), 1):
         guardar(f'sonidos/relincho{i}.wav', relincho(sem, largo=1.3 + 0.2 * i)); print('relincho', i)

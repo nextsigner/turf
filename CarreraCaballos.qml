@@ -236,7 +236,7 @@ Item {
         onTriggered: {
             let i = Math.floor(Math.random() * 5)
             r.relinchando = i; r.tRelincho = 0
-            relincho.source = Qt.resolvedUrl("sonidos/relincho" + (1 + Math.floor(Math.random() * 3)) + ".wav")
+            relincho.source = Qt.resolvedUrl("sonidos/relincho" + (1 + Math.floor(Math.random() * 4)) + ".wav")   // (del video que pasó Ricardo)
             let d = Math.hypot(r.carril(i) - camara.position.x, r.zs[i] - camara.position.z)
             relincho.vol = 0.35 + 0.55 * Math.max(0, Math.min(1, 1 - d / 900))
             relincho.stop(); relincho.play()
