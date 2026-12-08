@@ -2,7 +2,10 @@
 # subiendo vueltas en una marcha. Se "aplana" el tono (se sigue la frecuencia del motor y se
 # acelera o frena la grabación para que quede pareja), y de ahí salen 5 loops de 2 s, cada uno
 # de otro tramo y con otro tono: sonidos/motor1..5.wav. El juego los acelera según las vueltas.
-# Uso: python3 herramientas/motor_civic.py video_o_audio.mp4
+# Con un segundo archivo (el Civic Si acelerando en el garaje, grabado desde el escape): los
+# motores 1, 3 y 5 salen del tramo parejo a 6000 rpm (sonido de afuera, del escape), y los
+# petardos (sonidos/petardo1..3.wav) de los petardeos al soltar el acelerador.
+# Uso: python3 herramientas/motor_civic.py video_en_pista.mp4 [video_escape.mp4]
 import numpy as np, wave, sys, subprocess
 from scipy.signal import stft, resample_poly
 SR0, SR = 44100, 22050
@@ -54,5 +57,15 @@ def tono(x, factor):
 if __name__ == '__main__':
     x = leer(sys.argv[1])
     y = aplanar(x, 9.0, 18.4, 255)
-    for i, (t0, f) in enumerate(((1.0, 1.0), (3.0, 0.84), (5.0, 0.93), (2.0, 1.08), (6.0, 0.78)), 1):
-        guardar(f'sonidos/motor{i}.wav', tono(loop(y, t0), f)); print('motor', i)
+    adentro = {1: (1.0, 1.0), 2: (3.0, 0.84), 3: (5.0, 0.93), 4: (2.0, 1.08), 5: (6.0, 0.78)}
+    for i, (t0, f) in adentro.items():
+        guardar(f'sonidos/motor{i}.wav', tono(loop(y, t0), f)); print('motor', i, '(adentro)')
+    if len(sys.argv) > 2:
+        e = leer(sys.argv[2])
+        escape = loop(e, 6.45, 0.9, 0.05)                 # parejo a ~6000 rpm (tono ~210 Hz)
+        for i, f in ((1, 1.2), (3, 1.05), (5, 1.32)):
+            guardar(f'sonidos/motor{i}.wav', tono(escape, f)); print('motor', i, '(escape)')
+        for i, (t0, t1) in enumerate(((2.04, 2.35), (3.25, 3.85), (4.49, 4.95)), 1):
+            p = e[int(t0 * SR0):int(t1 * SR0)].copy(); c = int(0.01 * SR0)
+            p[:c] *= np.linspace(0, 1, c); p[-int(0.05 * SR0):] *= np.linspace(1, 0, int(0.05 * SR0))
+            guardar(f'sonidos/petardo{i}.wav', resample_poly(p, 1, 2)); print('petardo', i)
