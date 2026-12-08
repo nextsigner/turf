@@ -33,7 +33,7 @@ Node {
             billboard: true
         }
         Repeater3D {
-            model: 5
+            model: f.carrera ? f.carrera.nAutos : 0
             delegate: Node {
                 id: punto
                 required property int index

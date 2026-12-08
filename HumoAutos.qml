@@ -34,10 +34,10 @@ Node {
         }
         Gravity3D { particles: [chispa]; magnitude: 600; direction: Qt.vector3d(0, -1, 0) }
         Repeater3D {
-            model: 5
+            model: h.carrera ? h.carrera.nAutos : 0
             delegate: Node {
                 required property int index
-                readonly property var q: h.carrera && h.carrera.qs.length === 5 ? h.carrera.qs[index] : null
+                readonly property var q: h.carrera && h.carrera.qs.length === h.carrera.nAutos ? h.carrera.qs[index] : null
                 readonly property real d: h.carrera ? h.carrera.desvios[index] : 0
                 // largada (gomas patinando): humo denso y largo, como estaba.
                 // curvas: menos denso y dura menos, para que no quede flotando muy atrás del auto

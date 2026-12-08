@@ -40,7 +40,9 @@ Window {
     property bool verSubAutos: false
     property int pistaAutos: -1
     property int cieloAutos: -1
-    property bool forzarVuelco: false   // submenú de autos: que siempre vuelque alguno (Gálvez y óvalo)
+    property bool forzarVuelco: false
+    property int cantidadAutos: 5       // submenú de autos: 3 a 8
+    property int vueltasAutos: 2        // submenú de autos: 2 a 5 (Gálvez y óvalo)   // submenú de autos: que siempre vuelque alguno (Gálvez y óvalo)
 
     function cargar() {
         errorCarga = ""
@@ -61,7 +63,7 @@ Window {
             return
         }
         let props = { fs: Qt.binding(function() { return w.fs }), wa: wa, ajustes: ajustes }
-        if (juego === "autos") { props.pistaFija = pistaAutos; props.cieloFijo = cieloAutos; props.forzarVuelco = forzarVuelco }
+        if (juego === "autos") { props.pistaFija = pistaAutos; props.cieloFijo = cieloAutos; props.forzarVuelco = forzarVuelco; props.nAutos = cantidadAutos; props.vueltasElegidas = vueltasAutos }
         let o = c.createObject(contenedor, props)
         if (!o) {
             errorCarga = "Error al crear " + archivo() + ":\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes()
@@ -318,7 +320,7 @@ Window {
                 FilaEleccion {
                     titulo: "Pista"
                     opciones: ["🎲 Aleatoria", "Gálvez", "Óvalo", "Recta"]
-                    detalles: ["Una distinta en cada carrera", "Autódromo Gálvez, 2 vueltas", "Óvalo, 2 vueltas", "Recta, una sola pasada"]
+                    detalles: ["Una distinta en cada carrera", "Autódromo Gálvez", "Óvalo", "Recta, una sola pasada"]
                     elegida: w.pistaAutos + 1
                     onElegir: (i) => w.pistaAutos = i - 1
                 }
@@ -328,6 +330,20 @@ Window {
                     detalles: ["Uno distinto en cada carrera", "", "", "", ""]
                     elegida: w.cieloAutos + 1
                     onElegir: (i) => w.cieloAutos = i - 1
+                }
+                FilaEleccion {
+                    titulo: "Cantidad de autos"
+                    opciones: ["3", "4", "5", "6", "7", "8"]
+                    detalles: ["En la recta, un carril por auto", "", "", "Gálvez y óvalo: largan en grilla", "", ""]
+                    elegida: w.cantidadAutos - 3
+                    onElegir: (i) => w.cantidadAutos = i + 3
+                }
+                FilaEleccion {
+                    titulo: "Vueltas"
+                    opciones: ["2", "3", "4", "5"]
+                    detalles: ["Gálvez y óvalo (la recta es una sola pasada)", "", "", ""]
+                    elegida: w.vueltasAutos - 2
+                    onElegir: (i) => w.vueltasAutos = i + 2
                 }
                 // casilla con tilde: forzar vuelco
                 Rectangle {

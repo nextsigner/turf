@@ -182,6 +182,29 @@ def solo_lineas_y_pianos(nombre):
         print(nombre, nom, len(F_), 'triángulos')
 
 
+def recta_carriles():
+    """La recta con 3 a 8 carriles (uno por auto): asfalto, líneas, pianos y llegada en
+    pista/recta/c<N>/. El borde izquierdo (gradas, torres) queda en h; se ensancha a la derecha."""
+    meta = (30 - 1) * VELBASE * 1.35
+    pre, post = 700, 7000
+    xs = np.linspace(-pre, meta + post, 4000) - meta / 2
+    p = Pista('recta', xs, np.zeros_like(xs), abierta=True, pre=pre, meta=meta, post=post, vueltas=1)
+    for n in range(3, 9):
+        izq, der = h, h - n * CARRIL
+        carpeta = f'pista/recta/c{n}'; os.makedirs(carpeta, exist_ok=True)
+        partes = {
+            'asfalto': [cinta(p, der, izq, 0, 20, escU=60, escV=60)],
+            'lineas': [cinta(p, o - 1.3, o + 1.3, 0.3, 20) for o in np.arange(der, izq + 1, CARRIL)],
+            'pianos': [cinta(p, der - PIANO, der, 0.2, 10, escU=PIANO, escV=40), cinta(p, izq, izq + PIANO, 0.2, 10, escU=PIANO, escV=40)],
+            'llegada': [cinta(p, der, izq, 0.5, 4, p.meta - 6, p.meta + 6, escU=(izq - der) / 20, escV=6)],
+        }
+        for nom, pts in partes.items():
+            P_, N_, U_, F_ = juntar(pts)
+            assert len(P_) < 65000, (n, nom, len(P_))
+            guardar(f'{carpeta}/{nom}.mesh', P_, N_, U_, F_)
+        print('recta', n, 'carriles')
+
+
 def generar(p):
     nom = p.nombre
     carpeta = f'pista/{nom}'
@@ -318,6 +341,8 @@ def texturas():
 
 if __name__ == '__main__':
     import sys
+    if len(sys.argv) > 1 and sys.argv[1] == '--recta-carriles':
+        recta_carriles(); sys.exit()
     if len(sys.argv) > 2 and sys.argv[1] == '--lineas-y-pianos':
         solo_lineas_y_pianos(sys.argv[2]); sys.exit()
     os.makedirs('pista', exist_ok=True)

@@ -28,7 +28,21 @@ Item {
     // Pista: 5 carriles de 50 de ancho. El avance de cada auto (ss) se mide sobre la línea
     // central del circuito: todos los carriles valen lo mismo.
     readonly property real anchoCarril: 50
-    readonly property real medioAncho: 125
+    // cantidad de autos (3 a 8, del submenú) y vueltas (2 a 5, en Gálvez y óvalo)
+    property int nAutos: 5
+    property int vueltasElegidas: 2
+    // recta: un carril por auto; Gálvez y óvalo: siempre 5 (con más autos largan en grilla)
+    readonly property int nCarriles: circ.abierta ? nAutos : 5
+    readonly property real medioAncho: nCarriles * anchoCarril / 2
+    // el borde izquierdo (gradas, torres) queda siempre en 125: la recta se ensancha hacia la derecha
+    readonly property real bordeIzq: 125
+    readonly property real centroCarriles: circ.abierta ? bordeIzq - medioAncho : 0
+    function nArr(v) { let a = []; for (let i = 0; i < nAutos; i++) a.push(v); return a }
+    function idxs() { let a = []; for (let i = 0; i < nAutos; i++) a.push(i); return a }
+    function carrilInicial(i) { return i % nCarriles }
+    function filaInicial(i) { return Math.floor(i / nCarriles) }
+    readonly property real sepFila: 190            // de una fila de la grilla a la siguiente
+    function carrilDe(dd) { return Math.round((dd - centroCarriles) / anchoCarril + (nCarriles - 1) / 2) }
     // circuito de esta carrera (sale uno al azar en cada carrera, ver herramientas/circuito.py):
     // 0 Gálvez y 1 óvalo, a 2 vueltas; 2 la recta, abierta, de una sola pasada (unos 30 s)
     property int nPista: 0
@@ -37,7 +51,7 @@ Item {
     property int cieloFijo: -1
     property bool forzarVuelco: false            // (submenú) que siempre vuelque alguno
     readonly property var circ: Circuitos.pistas[nPista]
-    readonly property int vueltas: circ.vueltas
+    readonly property int vueltas: circ.abierta ? 1 : vueltasElegidas
     readonly property real largoVuelta: circ.largo            // una vuelta (en la recta: hasta la llegada)
     readonly property real largo: vueltas * largoVuelta     // lo que hay que recorrer hasta la llegada
     readonly property real medioAuto: 54.5                  // del centro del auto a la trompa
@@ -66,10 +80,10 @@ Item {
     readonly property int segundoNum: orden.length > 1 ? enCarrera[orden[1]] : 0
     function nombreDe(n) { return nombres[n - 1] }
     function sortear() {
-        // 5 de los 12 autos, en carriles mezclados
+        // nAutos de los 12 autos, en carriles mezclados
         let a = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         for (let i = a.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); let t = a[i]; a[i] = a[j]; a[j] = t }
-        enCarrera = a.slice(0, 5)
+        enCarrera = a.slice(0, nAutos)
         // día, atardecer, noche o nublado, y el circuito: los elegidos en el menú, o al azar
         cielo = cieloFijo >= 0 ? cieloFijo : Math.floor(Math.random() * 4)
         nPista = pistaFija >= 0 ? pistaFija : Math.floor(Math.random() * Circuitos.pistas.length)
@@ -78,9 +92,9 @@ Item {
     property string estado: "eligiendo"         // eligiendo, cuenta, carrera, fin
     property int cielo: 0                       // 0 día, 1 atardecer, 2 noche, 3 nublado (Cielo.qml)
     property int cuenta: 3
-    property var ss: [0, 0, 0, 0, 0]            // avance de la trompa de cada auto (0 = línea de largada)
-    property var vs: [0, 0, 0, 0, 0]
-    property var giros: [0, 0, 0, 0, 0]         // ángulo de las ruedas (grados)
+    property var ss: idxs().map(i => -filaInicial(i) * sepFila)   // avance de la trompa de cada auto (0 = línea de largada; atrás si hay grilla)
+    property var vs: nArr(0)
+    property var giros: nArr(0)         // ángulo de las ruedas (grados)
     property int vueltaPuntero: 1
     property var orden: []                      // carriles (0..4) en orden de llegada
     property string ranking: ""
@@ -143,10 +157,10 @@ Item {
     property real metrosFaltan: 1000
 
     // internos (no hace falta que avisen cambios)
-    property var objetivo: [0, 0, 0, 0, 0]
-    property var cambio: [0, 0, 0, 0, 0]
-    property var remate: [1, 1, 1, 1, 1]
-    property var llego: [false, false, false, false, false]
+    property var objetivo: nArr(0)
+    property var cambio: nArr(0)
+    property var remate: nArr(1)
+    property var llego: nArr(false)
 
     // cámara
     property real camS: 0                        // avance (sobre el carril del medio) que mira la cámara
@@ -177,7 +191,7 @@ Item {
     property int cancion: 0
 
     // desplazamiento del carril i hacia la izquierda de la línea central (el 2 va por el medio)
-    function desvioCarril(i) { return (i - 2) * anchoCarril }
+    function desvioCarril(i) { return centroCarriles + (i - (nCarriles - 1) / 2) * anchoCarril }
 
     // ---------- Carriles: los autos cambian de carril para pasar ----------
     // Cada auto tiene un carril objetivo (0..4) y un desvío lateral que se mueve suave hacia él.
@@ -186,28 +200,28 @@ Item {
     // pasar, va detrás (nunca se pisan).
     readonly property real largoAuto: 109
     readonly property real distSegura: 118          // de trompa a trompa, en el mismo carril
-    property var desvios: [-100, -50, 0, 50, 100]   // desvío lateral actual de cada auto
-    property var carrilObj: [0, 1, 2, 3, 4]
-    property var latVel: [0, 0, 0, 0, 0]            // velocidad lateral (para inclinar el auto al cambiar)
-    property var proxCambio: [3, 3, 3, 3, 3]        // segundos hasta pensar un cambio "por gusto"
-    property var frenadas: [0, 0, 0, 0, 0]          // 0..1: cuánto frena cada auto (humo de las gomas)
-    property var chispas: [0, 0, 0, 0, 0]           // 1 si pasa por el piano en una curva (chispas)
+    property var desvios: idxs().map(i => desvioCarril(carrilInicial(i)))   // desvío lateral actual de cada auto
+    property var carrilObj: idxs().map(carrilInicial)
+    property var latVel: nArr(0)            // velocidad lateral (para inclinar el auto al cambiar)
+    property var proxCambio: nArr(3)        // segundos hasta pensar un cambio "por gusto"
+    property var frenadas: nArr(0)          // 0..1: cuánto frena cada auto (humo de las gomas)
+    property var chispas: nArr(0)           // 1 si pasa por el piano en una curva (chispas)
     property var qs: []                             // posición y rumbo de cada auto (posAuto), una vez por cuadro
     function calcularQs() {
-        qs = [0, 1, 2, 3, 4].map(i => chocado[i] && chq[i] ? { x: chq[i].x, z: chq[i].z, tx: chq[i].tx, tz: chq[i].tz, yaw: chq[i].yaw } : posAuto(i, ss[i]))
+        qs = idxs().map(i => chocado[i] && chq[i] ? { x: chq[i].x, z: chq[i].z, tx: chq[i].tx, tz: chq[i].tz, yaw: chq[i].yaw } : posAuto(i, ss[i]))
     }
     function carrilesReiniciar() {
-        desvios = [-100, -50, 0, 50, 100]; carrilObj = [0, 1, 2, 3, 4]; latVel = [0, 0, 0, 0, 0]
-        proxCambio = [0, 0, 0, 0, 0].map(() => 2 + 4 * Math.random())
+        carrilObj = idxs().map(carrilInicial); desvios = carrilObj.map(desvioCarril); latVel = nArr(0)
+        proxCambio = nArr(0).map(() => 2 + 4 * Math.random())
     }
     // los carriles que ocupa (o va a ocupar) el auto j
     function ocupa(j, d, c, L) {
-        let actual = Math.round(d[j] / anchoCarril) + 2
+        let actual = carrilDe(d[j])
         return c[j] === L || actual === L || Math.abs(d[j] - desvioCarril(L)) < 46
     }
     function carrilLibre(i, L, s, d, c) {
-        if (L < 0 || L > 4) return false
-        for (let j = 0; j < 5; j++) {
+        if (L < 0 || L > nCarriles - 1) return false
+        for (let j = 0; j < nAutos; j++) {
             if (j === i) continue
             if (Math.abs(s[j] - s[i]) < largoAuto * 1.5 && ocupa(j, d, c, L)) return false
         }
@@ -216,7 +230,7 @@ Item {
     // el auto que tiene adelante en su franja (o -1), y a qué distancia
     function adelante(i, s, d) {
         let k = -1, gap = 1e9
-        for (let j = 0; j < 5; j++) {
+        for (let j = 0; j < nAutos; j++) {
             if (j === i || s[j] <= s[i]) continue
             if (Math.abs(d[j] - d[i]) < 48 && s[j] - s[i] < gap) { gap = s[j] - s[i]; k = j }
         }
@@ -259,7 +273,9 @@ Item {
     function puntoCam(s) {
         let n = circ.CX.length, u = indice(s, n)
         let i = Math.floor(u) % n, j = siguiente(i, n), f = u - Math.floor(u)
-        return { x: circ.CX[i] + (circ.CX[j] - circ.CX[i]) * f, z: circ.CZ[i] + (circ.CZ[j] - circ.CZ[i]) * f }
+        let x = circ.CX[i] + (circ.CX[j] - circ.CX[i]) * f, z = circ.CZ[i] + (circ.CZ[j] - circ.CZ[i]) * f
+        if (centroCarriles !== 0) { let q = punto(s); x += q.tz * centroCarriles; z -= q.tx * centroCarriles }   // (recta ancha)
+        return { x: x, z: z }
     }
     // posición y rumbo del centro del auto del carril i: {x, z, tx, tz, yaw}
     function posAuto(i, s) {
@@ -286,7 +302,8 @@ Item {
     // último segundo: horizontal, desde el lado de adentro, sobre la línea de llegada (con las gradas atrás)
     function vistaMeta() {
         let p = punto(circ.meta), nx = p.tz, nz = -p.tx
-        return vistaHacia(p.x - nx * 330, 38, p.z - nz * 330, p.x + nx * medioAncho, 22, p.z + nz * medioAncho)
+        let der = 205 - (centroCarriles - medioAncho)          // (desde afuera del borde derecho)
+        return vistaHacia(p.x - nx * der, 38, p.z - nz * der, p.x + nx * bordeIzq, 22, p.z + nz * bordeIzq)
     }
     // al terminar: de costado, adelante y arriba del ganador
     function vistaFoco(i) {
@@ -356,7 +373,7 @@ Item {
     readonly property real tPatinar: 1.5         // segundos que patinan las gomas al largar
     function centroAutos() {
         let x = 0, z = 0, tx = 0, tz = 0
-        for (let i = 0; i < 5; i++) { let q = qs.length === 5 ? qs[i] : posAuto(i, ss[i]); x += q.x / 5; z += q.z / 5; tx += q.tx / 5; tz += q.tz / 5 }
+        for (let i = 0; i < nAutos; i++) { let q = qs.length === nAutos ? qs[i] : posAuto(i, ss[i]); x += q.x / nAutos; z += q.z / nAutos; tx += q.tx / nAutos; tz += q.tz / nAutos }
         let m = Math.hypot(tx, tz) || 1
         return { x: x, z: z, tx: tx / m, tz: tz / m }
     }
@@ -481,10 +498,10 @@ Item {
     // cámara. Las gomas chirrían cuando sale humo (al frenar fuerte y al largar).
     Instantiator {
         id: motores
-        model: 5
+        model: r.nAutos
         delegate: MediaPlayer {
             required property int index
-            source: Qt.resolvedUrl("sonidos/motor" + (index + 1) + ".wav")
+            source: Qt.resolvedUrl("sonidos/motor" + (index % 5 + 1) + ".wav")
             loops: MediaPlayer.Infinite
             pitchCompensation: false          // que al acelerar suba el tono (como un motor de verdad)
             playbackRate: r.rates[index]
@@ -492,7 +509,7 @@ Item {
             audioOutput: AudioOutput {
                 device: salida.device
                 volume: {
-                    if (r.qs.length !== 5) return 0.2
+                    if (r.qs.length !== nAutos) return 0.2
                     let q = r.qs[index], d = Math.hypot(q.x - r.camX, q.z - r.camZ)
                     let v = 0.06 + 0.36 * Math.max(0, Math.min(1, 1 - d / 1700))
                     // al cambiar de marcha (sin acelerar un instante) baja
@@ -507,15 +524,15 @@ Item {
     // en el semáforo: los 5 motores "al corte" (wantatatata), cada uno con su ritmo
     Instantiator {
         id: limitadores
-        model: 5
+        model: r.nAutos
         delegate: MediaPlayer {
             required property int index
-            source: Qt.resolvedUrl("sonidos/corte" + (index + 1) + ".wav")
+            source: Qt.resolvedUrl("sonidos/corte" + (index % 5 + 1) + ".wav")
             loops: MediaPlayer.Infinite
             audioOutput: AudioOutput {
                 device: salida.device
                 volume: {
-                    if (r.qs.length !== 5) return 0.5
+                    if (r.qs.length !== nAutos) return 0.5
                     let q = r.qs[index], d = Math.hypot(q.x - r.camX, q.z - r.camZ)
                     let g = r.vistaLibre ? r.fundidoCorte[index] : 1       // al terminar un corte se apaga suave
                     return g * Math.min(1, 0.3 + 0.8 * Math.max(0, Math.min(1, 1 - d / 1700)))   // fuerte: por encima de la música
@@ -526,7 +543,7 @@ Item {
     // motor.limitar(): al corte en la grilla; motor.play(): carrera (y chirrido); motor.stop(): nada
     QtObject {
         id: motor
-        function todos(inst, f) { for (let i = 0; i < 5; i++) { let m = inst.objectAt(i); if (m) f(m) } }
+        function todos(inst, f) { for (let i = 0; i < nAutos; i++) { let m = inst.objectAt(i); if (m) f(m) } }
         function ralenti() {
             todos(motores, m => m.play()); desfasar.restart()
         }
@@ -547,17 +564,17 @@ Item {
     // (mientras tanto, todos los motores en ralentí; el que corta sube de vueltas y al terminar
     // el corte se apaga suave y las vueltas bajan de a poco hasta el ralentí)
     property int aceleron: -1                    // auto que está sonando (-1 = ninguno)
-    property var fundidoCorte: [0, 0, 0, 0, 0]   // volumen del corte de cada auto (1 cortando, baja al terminar)
+    property var fundidoCorte: nArr(0)   // volumen del corte de cada auto (1 cortando, baja al terminar)
     Timer {                                      // al entrar a la vista libre: motores en ralentí
         interval: 300
         running: r.vistaLibre
-        onTriggered: { r.rpms = [0.3, 0.3, 0.3, 0.3, 0.3]; r.marchas = [1, 1, 1, 1, 1]; r.cortes = [0, 0, 0, 0, 0]; motor.ralenti() }
+        onTriggered: { r.rpms = nArr(0.3); r.marchas = nArr(1); r.cortes = nArr(0); motor.ralenti() }
     }
     FrameAnimation {
         running: r.vistaLibre
         onTriggered: {
             let dt = Math.min(frameTime, 0.05), rp = r.rpms.slice(), fc = r.fundidoCorte.slice()
-            for (let i = 0; i < 5; i++) {
+            for (let i = 0; i < nAutos; i++) {
                 if (i === r.aceleron) { fc[i] = 1; rp[i] += (1 - rp[i]) * Math.min(1, dt * 8) }
                 else {
                     if (fc[i] > 0) {
@@ -576,7 +593,7 @@ Item {
         interval: 2000
         onRunningChanged: {
             if (!running && r.aceleron >= 0) { let m = limitadores.objectAt(r.aceleron); if (m) m.stop(); r.aceleron = -1 }
-            if (!running) r.fundidoCorte = [0, 0, 0, 0, 0]
+            if (!running) r.fundidoCorte = nArr(0)
             if (running) interval = 1200 + Math.random() * 1500
         }
         onTriggered: {
@@ -595,20 +612,20 @@ Item {
     }
     Timer {
         id: desfasarCorte; interval: 120
-        onTriggered: { for (let i = 0; i < 5; i++) { let m = limitadores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
+        onTriggered: { for (let i = 0; i < nAutos; i++) { let m = limitadores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
     }
     // que no arranquen todos los motores en el mismo punto del loop
     Timer {
         id: desfasar; interval: 120
-        onTriggered: { for (let i = 0; i < 5; i++) { let m = motores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
+        onTriggered: { for (let i = 0; i < nAutos; i++) { let m = motores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
     }
     // ---------- Vuelcos (solo Gálvez y óvalo) ----------
     // En el 60 % de las carreras un auto se olvida de frenar en una curva: sigue derecho, se va
     // al pasto, da una vuelta y media y queda volcado prendido fuego. En el 15 % de esas, pasa
     // con 2 autos en 2 curvas distintas. El volcado no llega: queda último (y abandona).
-    property var vuelcoEn: [-1, -1, -1, -1, -1]       // distancia de la largada donde vuelca cada auto (-1 = no)
-    property var chocado: [false, false, false, false, false]
-    property var chq: [null, null, null, null, null]  // {x, z, tx, tz, yaw, vel, rueda, roll, y, t, quieto}
+    property var vuelcoEn: nArr(-1)       // distancia de la largada donde vuelca cada auto (-1 = no)
+    property var chocado: nArr(false)
+    property var chq: nArr(null)  // {x, z, tx, tz, yaw, vel, rueda, roll, y, t, quieto}
     property int nChocados: 0
     property int camChoque: -1                         // auto que muestra la cámara del accidente
     property real camChoqueT: 0
@@ -635,13 +652,13 @@ Item {
         return res
     }
     function planearVuelcos() {
-        vuelcoEn = [-1, -1, -1, -1, -1]; chocado = [false, false, false, false, false]
-        chq = [null, null, null, null, null]; nChocados = 0; camChoque = -1; camChoqueK = 0
+        vuelcoEn = nArr(-1); chocado = nArr(false)
+        chq = nArr(null); nChocados = 0; camChoque = -1; camChoqueK = 0
         if (esRecta || (!forzarVuelco && Math.random() >= 0.6)) return
         let n = Math.random() < 0.15 ? 2 : 1
         let curvas = curvasDelCircuito()
         if (curvas.length === 0) return
-        let autos = [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5)
+        let autos = idxs().sort(() => Math.random() - 0.5)
         // vuelca ya metido en la curva (un poco antes del vértice), no en la recta de antes
         let enCurva = c => Math.max(c.e + 60, c.m - 220)
         let cs = curvas.filter(c => enCurva(c) > 1800 && enCurva(c) < Math.min(largoVuelta, largo - 1500))
@@ -668,7 +685,7 @@ Item {
     }
     Instantiator {
         id: sonidosFuego
-        model: 5
+        model: r.nAutos
         delegate: MediaPlayer {
             id: fg
             required property int index
@@ -707,7 +724,7 @@ Item {
     function moverVolcados(dt) {
         if (nChocados === 0) return
         let h = chq.slice()
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < nAutos; i++) {
             let c = h[i]; if (!c || c.quieto) continue
             c = Object.assign({}, c)
             c.t += dt
@@ -747,7 +764,7 @@ Item {
     // acelera de a poco, más fuerte en marchas bajas. Detrás de otro auto (rebufo) va un poco más rápido.
     readonly property real aFreno: 330               // unidades/s² (unos 14 m/s²)
     readonly property real aAcel: 210                // en 1ª; baja con cada marcha
-    property var fvAct: [1, 1, 1, 1, 1]
+    property var fvAct: nArr(1)
     function fvPermitido(x) {
         let vb = velBase * kVel, best = factorVel(x)
         for (let k = 1; k <= 12; k++) {
@@ -779,10 +796,10 @@ Item {
     // En las curvas (la pista permite menos velocidad) baja marchas, y las sube al salir.
     // rpms: 0,3 ralentí .. 1 al máximo; el sonido va a playbackRate = rpm / 0,72.
     readonly property var cambiosDe: [6, 5, 6, 5, 6]
-    property var rpms: [0.3, 0.3, 0.3, 0.3, 0.3]
-    property var marchas: [1, 1, 1, 1, 1]
-    property var cortes: [0, 0, 0, 0, 0]          // segundos que faltan del corte al cambiar
-    property var rates: [0.42, 0.42, 0.42, 0.42, 0.42]
+    property var rpms: nArr(0.3)
+    property var marchas: nArr(1)
+    property var cortes: nArr(0)          // segundos que faltan del corte al cambiar
+    property var rates: nArr(0.42)
     // recta: acelera toda la carrera; circuitos: las marchas suben en el primer cuarto de vuelta
     readonly property bool esRecta: circ.abierta
     readonly property real largoAceleracion: esRecta ? largo : largoVuelta * 0.25
@@ -801,7 +818,7 @@ Item {
     // (solo en la recta: en los circuitos la velocidad es la de siempre y las vueltas duran igual)
     function factorAcel(x) { return esRecta ? (acelA + acelB * Math.max(0, Math.min(1, x / largoAceleracion))) * acelNorm : 1 }
     function marchaIdeal(i, s) {
-        let N = cambiosDe[i], p = Math.max(0, Math.min(1, s / largoAceleracion))
+        let N = cambiosDe[i % 5], p = Math.max(0, Math.min(1, s / largoAceleracion))
         // límites: marchas 1..N-1 en el 65 % (cada una 1,35 veces más larga), la N en el 35 % final
         let tot = 0; for (let k = 0; k < N - 1; k++) tot += Math.pow(1.35, k)
         let G, acum = 0
@@ -820,7 +837,7 @@ Item {
     }
     function actualizarMotores(s, dt) {
         let rp = rpms.slice(), mc = marchas.slice(), ct = cortes.slice()
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < nAutos; i++) {
             if (chocado[i]) { rp[i] = 0.3; continue }
             let G = llego[i] ? Math.max(1, mc[i] - 0.5) : marchaIdeal(i, s[i])
             let m = Math.floor(G), u = G - m
@@ -840,8 +857,8 @@ Item {
         let dp = doppler.slice(), cvx = (camX - camPrevX) / Math.max(dt, 1e-3), cvz = (camZ - camPrevZ) / Math.max(dt, 1e-3)
         camPrevX = camX; camPrevZ = camZ
         let cerca = -1, dmin = 1e9
-        for (let i = 0; i < 5; i++) {
-            let q = qs.length === 5 ? qs[i] : posAuto(i, s[i])
+        for (let i = 0; i < nAutos; i++) {
+            let q = qs.length === nAutos ? qs[i] : posAuto(i, s[i])
             let vel = vs[i] * kVel * fvAct[i] * factorAcel(s[i]) * escalaTiempo
             let rx = q.x - camX, rz = q.z - camZ, dd = Math.max(1, Math.hypot(rx, rz))
             // velocidad con que se aleja (+) o se acerca (-) de la cámara
@@ -858,7 +875,7 @@ Item {
         }
     }
     readonly property real velSonido: 8130           // 343 m/s en unidades del juego
-    property var doppler: [1, 1, 1, 1, 1]
+    property var doppler: nArr(1)
     property real camPrevX: 0
     property real camPrevZ: 0
     property real rodaduraVel: 0
@@ -867,7 +884,7 @@ Item {
     // petardeos del escape (al rebajar y a veces al subir): 3 reproductores que se van turnando
     property int petardoSig: 0
     function petardear(i, fuerza) {
-        if (qs.length !== 5) return
+        if (qs.length !== nAutos) return
         let q = qs[i], d = Math.hypot(q.x - camX, q.z - camZ)
         let vol = fuerza * Math.max(0, Math.min(1, 1 - d / 1600))
         if (vol < 0.05) return
@@ -1119,8 +1136,8 @@ Item {
     // ---------- Flujo del juego ----------
     function reiniciar() {
         // el que volcó vuelve a correr en la carrera siguiente
-        vuelcoEn = [-1, -1, -1, -1, -1]; chocado = [false, false, false, false, false]
-        chq = [null, null, null, null, null]; nChocados = 0; camChoque = -1; camChoqueK = 0
+        vuelcoEn = nArr(-1); chocado = nArr(false)
+        chq = nArr(null); nChocados = 0; camChoque = -1; camChoqueK = 0
         otraTimer.stop(); largadaAuto.stop(); segLargada = -1
         if (campeon !== "") {
             // torneo nuevo: todos vuelven a empezar con 100 fichas
@@ -1135,17 +1152,17 @@ Item {
         sortear()
         cancion = (cancion + 1) % canciones.length
         musica.play()
-        ss = [0, 0, 0, 0, 0]
+        ss = idxs().map(i => -filaInicial(i) * sepFila)     // con más de 5 en Gálvez/óvalo: grilla
         carrilesReiniciar()
-        vs = [0, 0, 0, 0, 0]
+        vs = nArr(0)
         calcularQs()
         vueltaPuntero = 1
         motor.stop()
         orden = []
-        posiciones = [1, 2, 3, 4, 5]
+        posiciones = enCarrera.slice()
         apuestas = []
         resultados = ({})
-        llego = [false, false, false, false, false]
+        llego = nArr(false)
         ranking = ""
         metrosFaltan = largo * metrosPorUnidad
         camS = 0; camDist = camMin; bordo = false; bordoHecho = false; bordoT = 0; camBordo = 0; bordoVista = null; camSuave = null
@@ -1181,7 +1198,7 @@ Item {
             decir("Falta que apueste " + faltanApostar.join(", "))
             return
         }
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < nAutos; i++) {
             objetivo[i] = velBase * (0.9 + 0.2 * Math.random())
             cambio[i] = 0.3 + Math.random()
             remate[i] = 0.96 + 0.08 * Math.random()
@@ -1192,12 +1209,12 @@ Item {
         planearVuelcos()
         calcularQs()
         luces = 0
-        frenadas = [0, 0, 0, 0, 0]; chispas = [0, 0, 0, 0, 0]
+        frenadas = nArr(0); chispas = nArr(0)
         cuenta = 3
         largadaCambiar(1)
         estado = "cuenta"
-        rpms = [0.3, 0.3, 0.3, 0.3, 0.3]; marchas = [1, 1, 1, 1, 1]; cortes = [0, 0, 0, 0, 0]
-        fvAct = [0, 1, 2, 3, 4].map(() => factorVel(0)); doppler = [1, 1, 1, 1, 1]; camPrevX = camX; camPrevZ = camZ
+        rpms = nArr(0.3); marchas = nArr(1); cortes = nArr(0)
+        fvAct = idxs().map(() => factorVel(0)); doppler = nArr(1); camPrevX = camX; camPrevZ = camZ
         motor.limitar()                                 // en la grilla: al corte
         decir("3", true)
         luces = 1; apagarSemaforo.stop(); pitar(pitidoRojo)
@@ -1231,7 +1248,7 @@ Item {
         // regulador: que el puntero llegue en tiempoCarrera
         if (tCarrera > 3 && orden.length === 0) {
             let li = -1
-            for (let i = 0; i < 5; i++) if (!chocado[i] && (li < 0 || s[i] > s[li])) li = i
+            for (let i = 0; i < nAutos; i++) if (!chocado[i] && (li < 0 || s[i] > s[li])) li = i
             let necesita = (largo - s[li]) / Math.max(0.3, tiempoCarrera - tCarrera)
             // (lo que falta se recorre con la aceleración que viene: se usa su promedio armónico)
             let falta = Math.max(1, largo - s[li])
@@ -1242,11 +1259,11 @@ Item {
         let o = orden
         let s0 = s.slice(), fva = fvAct.slice()
         moverVolcados(dt / 1.4)                 // el vuelco va un 40 % más lento (se aprecia mejor)
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < nAutos; i++) {
             if (chocado[i]) { v[i] = 0; continue }
             // se olvida de frenar: vuelca acá
             if (vuelcoEn[i] >= 0 && s[i] >= vuelcoEn[i]) {
-                let q = qs.length === 5 ? qs[i] : posAuto(i, s[i])
+                let q = qs.length === nAutos ? qs[i] : posAuto(i, s[i])
                 volcar(i, q, v[i] * kVel * fva[i])
                 v[i] = 0; continue
             }
@@ -1260,7 +1277,7 @@ Item {
                 meta = objetivo[i] * (s[i] > largo * 0.85 ? remate[i] : 1)    // remate en la última vuelta y media
             } else {
                 // ya cruzó: sigue andando hasta que lleguen todos (así no se le vienen encima), después frena
-                meta = o.length < 5 ? objetivo[i] : 0
+                meta = o.length < nAutos ? objetivo[i] : 0
             }
             v[i] += (meta - v[i]) * Math.min(1, dt * (meta === 0 ? 0.8 : 1.2))
             // en las curvas va más despacio y en las rectas más rápido (circuito.js: FV)
@@ -1274,9 +1291,9 @@ Item {
         // nadie pisa al de adelante en su franja: del primero al último, cada uno queda detrás
         let d = desvios.slice(), c = carrilObj.slice(), lv = latVel.slice(), pc = proxCambio.slice()
         // (los volcados quedan "lejos" de todos los carriles: no estorban a nadie)
-        for (let i = 0; i < 5; i++) if (chocado[i]) { d[i] = 100000 + i * 1000; lv[i] = 0 }
-        let porS = [0, 1, 2, 3, 4].sort((a, b) => s[b] - s[a])
-        for (let a = 1; a < 5; a++) {
+        for (let i = 0; i < nAutos; i++) if (chocado[i]) { d[i] = 100000 + i * 1000; lv[i] = 0 }
+        let porS = idxs().sort((a, b) => s[b] - s[a])
+        for (let a = 1; a < nAutos; a++) {
             let i = porS[a]
             for (let b = 0; b < a; b++) {
                 let j = porS[b]
@@ -1291,7 +1308,7 @@ Item {
             }
         }
         // cambios de carril
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < nAutos; i++) {
             if (chocado[i]) continue
             pc[i] -= dt
             let enCambio = Math.abs(d[i] - desvioCarril(c[i])) > 2
@@ -1300,12 +1317,12 @@ Item {
             let adentro = Math.abs(kAd) > 1 / 1100 ? (kAd > 0 ? 1 : -1) : 0
             // en las rectas no cambian de carril (solo en las curvas o justo antes de una)
             let enRecta = adentro === 0 && Math.abs(curva(s[i])) <= 1 / 1300
-            if (!enCambio && orden.length < 5 && !enRecta) {
+            if (!enCambio && orden.length < nAutos && !enRecta) {
                 let ad = adelante(i, s, d)
                 // lo frena el de adelante (o lo alcanza): busca pasar por un costado
                 let trabado = ad.k >= 0 && ad.gap < largoAuto * 3.5 && (v[i] > v[ad.k] * 0.99 || ad.gap < distSegura + 25)
                 // antes de una curva quiere tomar la cuerda
-                let cuerda = adentro !== 0 && c[i] + adentro >= 0 && c[i] + adentro <= 4 && Math.random() < dt * 1.5
+                let cuerda = adentro !== 0 && c[i] + adentro >= 0 && c[i] + adentro <= nCarriles - 1 && Math.random() < dt * 1.5
                 // y de vez en cuando cambia "por gusto" (6 de cada 10 veces que lo piensa)
                 let quiere = trabado || cuerda || (pc[i] <= 0 && Math.random() < 0.6)
                 if (quiere) {
@@ -1330,12 +1347,12 @@ Item {
             }
             // si mientras cambia aparece otro al lado (muy cerca), vuelve a su carril
             if (enCambio) {
-                for (let j = 0; j < 5; j++) {
+                for (let j = 0; j < nAutos; j++) {
                     if (j === i || Math.abs(s[j] - s[i]) >= distSegura) continue
                     let haciaJ = (desvioCarril(c[i]) - d[i]) * (d[j] - d[i]) > 0
                     if (haciaJ && Math.abs(d[j] - d[i]) < 58) {
-                        let u = d[i] / anchoCarril + 2
-                        c[i] = Math.max(0, Math.min(4, d[j] > d[i] ? Math.floor(u) : Math.ceil(u)))
+                        let u = (d[i] - centroCarriles) / anchoCarril + (nCarriles - 1) / 2
+                        c[i] = Math.max(0, Math.min(nCarriles - 1, d[j] > d[i] ? Math.floor(u) : Math.ceil(u)))
                         break
                     }
                 }
@@ -1353,20 +1370,20 @@ Item {
         // humo al frenar fuerte (cuando la velocidad que permite la pista baja mucho adelante)
         // y chispas al ir por el carril de afuera o de adentro en una curva (pisa el piano)
         let fr = [], ch = []
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < nAutos; i++) {
             // frenada: cuánto baja la velocidad que permite la pista en los próximos 260
             // (antes era con 140 y desde 0,2: casi nunca pasaba y casi no salía humo)
             let baja = factorVel(s[i]) - factorVel(s[i] + 260)
-            let f = orden.length < 5 ? Math.max(0, Math.min(1, (baja - 0.06) * 4)) * Math.min(1, v[i] / velBase) : 0
+            let f = orden.length < nAutos ? Math.max(0, Math.min(1, (baja - 0.06) * 4)) * Math.min(1, v[i] / velBase) : 0
             // largada: patinan las gomas el primer segundo y medio
             if (tCarrera < tPatinar) f = Math.max(f, 1 - tCarrera / tPatinar)
             if (chocado[i]) f = chq[i] && !chq[i].quieto && chq[i].vel > 60 ? 1 : 0     // patina mientras vuelca
             fr.push(f)
             // chispas: por el carril de afuera o de adentro (pisa el piano) en cualquier curva
-            ch.push(!chocado[i] && Math.abs(d[i]) >= 95 && Math.abs(curva(s[i])) > (circ.nombre === "galvez" ? 1 / 900 : 1 / 1300) && v[i] > velBase * 0.4 ? 1 : 0)
+            ch.push(!chocado[i] && Math.abs(d[i] - centroCarriles) >= medioAncho - 30 && Math.abs(curva(s[i])) > (circ.nombre === "galvez" ? 1 / 900 : 1 / 1300) && v[i] > velBase * 0.4 ? 1 : 0)
         }
         frenadas = fr; chispas = ch
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < nAutos; i++) {
             // las ruedas giran según lo que recorre el auto
             g[i] = chocado[i] && chq[i] ? chq[i].rueda % 360 : (g[i] + (s[i] - s0[i]) / radioRueda * 180 / Math.PI) % 360
             if (!llego[i] && s[i] >= largo) {
@@ -1376,8 +1393,8 @@ Item {
                 if (o.length === 1) decir("¡Ganó el número " + enCarrera[i] + ", " + nombreDe(enCarrera[i]) + "!", true)
             }
         }
-        if (nChocados > 0 && o.length === 5 - nChocados) {
-            let vol = [0, 1, 2, 3, 4].filter(i => chocado[i]).sort((a, b) => s[b] - s[a])
+        if (nChocados > 0 && o.length === nAutos - nChocados) {
+            let vol = idxs().filter(i => chocado[i]).sort((a, b) => s[b] - s[a])
             o = o.concat(vol)
         }
         actualizarMotores(s, dtReal)
@@ -1386,7 +1403,7 @@ Item {
         if (o.length !== orden.length) orden = o
 
         // posiciones en vivo
-        let idx = [0, 1, 2, 3, 4]
+        let idx = idxs()
         let llegados = orden
         idx.sort(function(a, b) {
             let la = llegados.indexOf(a), lb = llegados.indexOf(b)
@@ -1397,7 +1414,7 @@ Item {
             return s[b] - s[a]
         })
         let txt = []
-        for (let k = 0; k < 5; k++) txt.push((k + 1) + "º " + enCarrera[idx[k]])
+        for (let k = 0; k < nAutos; k++) txt.push((k + 1) + "º " + enCarrera[idx[k]])
         ranking = txt.join("  ")
         let pn = idx.map(i => enCarrera[i])
         if (pn.join() !== posiciones.join()) posiciones = pn       // así la tabla no se recalcula en cada cuadro
@@ -1414,7 +1431,7 @@ Item {
         // cuanto más lejos está del puntero (de 1 a 0 entre 600 y 1600 atrás), así no hay
         // saltos cuando uno entra o sale del grupo.
         let mx = punta, suma = 0, sv = 0, pes = 0, mn = mx
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < nAutos; i++) {
             if (chocado[i]) continue
             let w = Math.max(0, Math.min(1, (1600 - (mx - s[i])) / 1000))
             if (w <= 0) continue
@@ -1429,7 +1446,7 @@ Item {
         // último segundo (real, ya en cámara lenta): la cámara se va a la línea de llegada, horizontal
         if (!camaraMeta && orden.length === 0) {
             let li = -1
-            for (let i = 0; i < 5; i++) if (!chocado[i] && (li < 0 || s[i] > s[li])) li = i
+            for (let i = 0; i < nAutos; i++) if (!chocado[i] && (li < 0 || s[i] > s[li])) li = i
             if ((largo - s[li]) / Math.max(v[li] * kVel * factorVel(s[li]) * factorAcel(s[li]), 1) < segMeta * lento) camaraMeta = true
         }
         // pasa despacio (más o menos en un segundo)
@@ -1440,7 +1457,7 @@ Item {
         let puntaS = Math.max.apply(null, s), listoBordo = !bordoHecho && puntaS > (vueltas > 1 ? largoVuelta * 0.92 : largo * 0.35)
         // (solo cuando el último va más o menos para el mismo lado que mira la cámara: así no gira tanto)
         let giroBordo = 999
-        let ultimoVivo = idx[4 - nChocados]
+        let ultimoVivo = idx[nAutos - 1 - nChocados]
         if (!bordo && listoBordo) { let ys = vistaSeguir(camS, camDist).yaw; giroBordo = Math.abs(girarCerca(vistaBordo(ultimoVivo).yaw, ys) - ys) }
         // (si en 10 s no se dio que vaya para el mismo lado, entra igual)
         if (!bordo && listoBordo && (giroBordo < 75 || puntaS > (vueltas > 1 ? largoVuelta * 1.25 : largo * 0.5)) && !camaraMeta && orden.length === 0) {
@@ -1468,7 +1485,7 @@ Item {
         aplicarCamara(dtReal)
 
         // fin: todos llegaron y frenaron bastante
-        if (orden.length === 5 && Math.max.apply(null, v) < velBase * 0.13) estado = "fin"
+        if (orden.length === nAutos && Math.max.apply(null, v) < velBase * 0.13) estado = "fin"
     }
 
     // ---------- Relato en vivo (con los nombres) ----------
@@ -1609,7 +1626,7 @@ Item {
         }
         // asfalto del circuito (ver herramientas/circuito.py)
         Model {
-            source: Qt.resolvedUrl("pista/" + r.circ.nombre + "/asfalto.mesh")
+            source: Qt.resolvedUrl("pista/" + r.circ.nombre + (r.circ.abierta ? "/c" + r.nCarriles : "") + "/asfalto.mesh")
             materials: PrincipledMaterial {
                 baseColorMap: Texture {
                     source: Qt.resolvedUrl("pista/asfalto.jpg")
@@ -1624,12 +1641,12 @@ Item {
         }
         // líneas de los carriles
         Model {
-            source: Qt.resolvedUrl("pista/" + r.circ.nombre + "/lineas.mesh")
+            source: Qt.resolvedUrl("pista/" + r.circ.nombre + (r.circ.abierta ? "/c" + r.nCarriles : "") + "/lineas.mesh")
             materials: PrincipledMaterial { baseColor: "#f0f0e8"; roughness: 1; cullMode: Material.NoCulling }
         }
         // pianos rojos y blancos a los dos costados
         Model {
-            source: Qt.resolvedUrl("pista/" + r.circ.nombre + "/pianos.mesh")
+            source: Qt.resolvedUrl("pista/" + r.circ.nombre + (r.circ.abierta ? "/c" + r.nCarriles : "") + "/pianos.mesh")
             materials: PrincipledMaterial {
                 baseColorMap: Texture {
                     source: Qt.resolvedUrl("pista/piano.png")
@@ -1643,7 +1660,7 @@ Item {
         }
         // línea de largada y llegada a cuadros
         Model {
-            source: Qt.resolvedUrl("pista/" + r.circ.nombre + "/llegada.mesh")
+            source: Qt.resolvedUrl("pista/" + r.circ.nombre + (r.circ.abierta ? "/c" + r.nCarriles : "") + "/llegada.mesh")
             materials: PrincipledMaterial {
                 baseColorMap: Texture {
                     source: Qt.resolvedUrl("pista/cuadros.png")
@@ -1655,13 +1672,14 @@ Item {
                 cullMode: Material.NoCulling
             }
         }
-        // grilla de largada: un recuadro blanco detrás de cada auto
+        // grilla de largada: un recuadro blanco detrás de cada auto (con más de 5: en filas)
         Repeater3D {
-            model: 5
+            model: r.nAutos
             delegate: Node {
                 required property int index
-                readonly property var p: r.punto(-60)
-                x: p.x + p.tz * r.desvioCarril(index); z: p.z - p.tx * r.desvioCarril(index); y: 0.4
+                readonly property var p: r.punto(-60 - r.filaInicial(index) * r.sepFila)
+                readonly property real o: r.desvioCarril(r.carrilInicial(index))
+                x: p.x + p.tz * o; z: p.z - p.tx * o; y: 0.4
                 eulerRotation.y: Math.atan2(p.tx, p.tz) * 180 / Math.PI
                 Model { source: "#Rectangle"; eulerRotation.x: -90; z: -62; scale: Qt.vector3d(0.56, 0.03, 1)
                         materials: PrincipledMaterial { baseColor: "white"; roughness: 1 } }
@@ -1676,9 +1694,9 @@ Item {
             readonly property var p: r.punto(r.circ.meta)
             x: p.x; z: p.z
             eulerRotation.y: Math.atan2(p.tx, p.tz) * 180 / Math.PI
-            Model { source: "#Cube"; x: -r.medioAncho - 26; y: 70; scale: Qt.vector3d(0.06, 1.4, 0.06); materials: PrincipledMaterial { baseColor: "white" } }
-            Model { source: "#Cube"; x: r.medioAncho + 26; y: 70; scale: Qt.vector3d(0.06, 1.4, 0.06); materials: PrincipledMaterial { baseColor: "white" } }
-            Model { source: "#Cube"; y: 140; scale: Qt.vector3d((2 * r.medioAncho + 58) / 100, 0.18, 0.06); materials: PrincipledMaterial { baseColor: "#d03030" } }
+            Model { source: "#Cube"; x: r.centroCarriles - r.medioAncho - 26; y: 70; scale: Qt.vector3d(0.06, 1.4, 0.06); materials: PrincipledMaterial { baseColor: "white" } }
+            Model { source: "#Cube"; x: r.centroCarriles + r.medioAncho + 26; y: 70; scale: Qt.vector3d(0.06, 1.4, 0.06); materials: PrincipledMaterial { baseColor: "white" } }
+            Model { source: "#Cube"; x: r.centroCarriles; y: 140; scale: Qt.vector3d((2 * r.medioAncho + 58) / 100, 0.18, 0.06); materials: PrincipledMaterial { baseColor: "#d03030" } }
         }
         // torres de luz alrededor
         Repeater3D {
@@ -1709,7 +1727,7 @@ Item {
             delegate: Model {
                 required property int index
                 readonly property var p: r.punto(r.circ.meta - 700 + 200 * index)
-                source: "#Cube"; x: p.x + p.tz * (r.medioAncho + 45); y: 80; z: p.z - p.tx * (r.medioAncho + 45)
+                source: "#Cube"; x: p.x + p.tz * (r.bordeIzq + 45); y: 80; z: p.z - p.tx * (r.bordeIzq + 45)
                 scale: Qt.vector3d(0.04, 1.6, 0.04)
                 materials: PrincipledMaterial { baseColor: "white"; roughness: 0.6 }
             }
@@ -1753,11 +1771,11 @@ Item {
         }
         // los 5 autos de esta carrera
         Repeater3D {
-            model: 5
+            model: r.nAutos
             delegate: Node {
                 id: lugar
                 required property int index
-                readonly property var q: r.qs.length === 5 ? r.qs[index] : r.posAuto(index, r.ss[index])
+                readonly property var q: r.qs.length === nAutos ? r.qs[index] : r.posAuto(index, r.ss[index])
                 readonly property var c: r.chocado[index] ? r.chq[index] : null
                 x: q.x
                 z: q.z
@@ -1973,7 +1991,7 @@ Item {
             }
         }
         Repeater {
-            model: 5
+            model: r.nAutos
             delegate: Rectangle {
                 required property int index
                 readonly property var q: r.punto(r.ss[index])
