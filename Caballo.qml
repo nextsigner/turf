@@ -21,6 +21,9 @@ Node {
     property bool voltearTextura: false
     property real brillo: 0          // 0.3 = 30 % más de brillo (se suma la propia textura como luz)
     property bool conJinete: true
+    // parado en dos patas (cuando relincha en la gatera): 0 normal .. 1 bien parado; las manos patalean
+    property real parado: 0
+    property real pataleo: 0         // segundos (mueve las manos mientras está parado)
 
     // ciclo de 0 a 1
     readonly property real ciclo: { let u = fase / (2 * Math.PI); return u - Math.floor(u) }
@@ -43,10 +46,17 @@ Node {
         return [cad * intensidad, rod * intensidad]
     }
     // 4 tiempos: TI 0, TD 0,10, DI 0,22, DD 0,32 (galope); trote: diagonales juntas
-    readonly property var di: pata(0.0, 0.22, 30, 26, 75)
-    readonly property var dd: pata(0.5, 0.32, 30, 26, 75)
-    readonly property var ti: pata(0.5, 0.00, 24, 28, 55)
-    readonly property var td: pata(0.0, 0.10, 24, 28, 55)
+    // parado: las manos (delanteras) dobladas y pataleando; las patas traseras se compensan para
+    // seguir derechas mientras el cuerpo se levanta (giro del cuerpo: -48° × parado)
+    function manos(a, lado) {
+        let k = Math.sin(c.pataleo * 9 + lado) * 0.5 + 0.5
+        return [a[0] * (1 - parado) + parado * (35 + 30 * k), a[1] * (1 - parado) + parado * (60 + 40 * (1 - k))]
+    }
+    function traseras(a) { return [a[0] * (1 - parado) - parado * 48 * 0.85, a[1] * (1 - parado) + parado * 18] }
+    readonly property var di: manos(pata(0.0, 0.22, 30, 26, 75), 0)
+    readonly property var dd: manos(pata(0.5, 0.32, 30, 26, 75), 1.7)
+    readonly property var ti: traseras(pata(0.5, 0.00, 24, 28, 55))
+    readonly property var td: traseras(pata(0.0, 0.10, 24, 28, 55))
     // galope: el cuerpo sube cuando las 4 patas están en el aire (del 0,6 al 1 del ciclo)
     readonly property real vuelo: { let u = (ciclo - 0.6) / 0.4; return u > 0 && u < 1 ? Math.sin(Math.PI * u) : 0 }
     readonly property real subeBaja: intensidad * mezcla(1.0 * Math.abs(Math.sin(2 * Math.PI * ciclo)), 2.4 * vuelo)
@@ -95,6 +105,12 @@ Node {
         }
     }
 
+    // pararse en dos patas: todo gira alrededor de los cascos de atrás (Qt corre el modelo lo que
+    // mide el pivote: por eso la posición es igual al pivote)
+    Node {
+        pivot: Qt.vector3d(0, 0, -36)
+        position: Qt.vector3d(0, 0, -36)
+        eulerRotation.x: -48 * c.parado
     Node {
         // sube en el momento en el aire del galope y se hamaca adelante-atrás
         y: c.subeBaja
@@ -105,7 +121,7 @@ Node {
         Node {
             position: Qt.vector3d(0, 52, 22)
             // (cabeza_rig trae un pedazo de cuello de relleno que tapa la rendija al bajar la cabeza)
-            eulerRotation.x: -c.hamaca * 1.1 + c.intensidad * c.mezcla(1.2 * Math.sin(4 * Math.PI * c.ciclo), 3.5 * Math.sin(2 * Math.PI * (c.ciclo - 0.25)))
+            eulerRotation.x: -c.parado * 12 - c.hamaca * 1.1 + c.intensidad * c.mezcla(1.2 * Math.sin(4 * Math.PI * c.ciclo), 3.5 * Math.sin(2 * Math.PI * (c.ciclo - 0.25)))
             Model { source: Qt.resolvedUrl("caballo/cabeza_rig.mesh"); materials: [pelo] }
         }
         // cola: se levanta un poco al galopar y ondea
@@ -130,5 +146,6 @@ Node {
             scale: Qt.vector3d(40, 40, 40)
             Model { source: Qt.resolvedUrl("caballo/jinete.mesh"); materials: [ropaJinete] }
         }
+    }
     }
 }

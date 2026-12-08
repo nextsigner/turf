@@ -193,6 +193,75 @@ Item {
     property real puertas: (estado === "carrera" || estado === "fin") ? 1 : 0
     Behavior on puertas { NumberAnimation { duration: 280; easing.type: Easing.OutQuad } }
 
+    // ---------- Galope de cada caballo (ver herramientas/caballos_sonidos.py) ----------
+    // Un loop de galope por caballo, acelerado o frenado según su velocidad (así los cascos van al
+    // ritmo del tranco) y más fuerte cuanto más cerca de la cámara.
+    Instantiator {
+        id: galopes
+        model: 5
+        delegate: MediaPlayer {
+            id: gp
+            required property int index
+            readonly property real vel: r.vs[index] * (r.estado === "carrera" ? r.kVel : 1)
+            readonly property bool anda: (r.estado === "carrera" || r.estado === "fin") && vel > 15
+            source: Qt.resolvedUrl("sonidos/galope.wav")
+            loops: MediaPlayer.Infinite
+            pitchCompensation: false
+            playbackRate: Math.round(Math.max(0.3, Math.min(2.2, vel / r.velBase)) * 20) / 20
+            onAndaChanged: { if (anda) { play(); if (duration > 0) position = Math.floor(Math.random() * duration) } else stop() }
+            audioOutput: AudioOutput {
+                device: salida.device
+                volume: {
+                    let d = Math.hypot(r.carril(gp.index) - camara.position.x, r.zs[gp.index] - camara.position.z)
+                    return (0.12 + 0.55 * Math.max(0, Math.min(1, 1 - d / 900))) * Math.min(1, gp.vel / 80)
+                }
+            }
+        }
+    }
+    // ---------- En la gatera (apuestas abiertas): de vez en cuando uno relincha y se para en dos patas ----------
+    property var parados: [0, 0, 0, 0, 0]
+    property real tPataleo: 0
+    property int relinchando: -1
+    property real tRelincho: 0
+    MediaPlayer {
+        id: relincho
+        property real vol: 0.8
+        audioOutput: AudioOutput { device: salida.device; volume: relincho.vol }
+    }
+    Timer {
+        id: proxRelincho
+        running: r.estado === "eligiendo" && r.relinchando < 0
+        interval: 2500
+        onRunningChanged: if (running) interval = 2000 + Math.random() * 3500
+        onTriggered: {
+            let i = Math.floor(Math.random() * 5)
+            r.relinchando = i; r.tRelincho = 0
+            relincho.source = Qt.resolvedUrl("sonidos/relincho" + (1 + Math.floor(Math.random() * 3)) + ".wav")
+            let d = Math.hypot(r.carril(i) - camara.position.x, r.zs[i] - camara.position.z)
+            relincho.vol = 0.35 + 0.55 * Math.max(0, Math.min(1, 1 - d / 900))
+            relincho.stop(); relincho.play()
+        }
+    }
+    // se para (0,45 s), se queda pataleando (0,9 s) y baja (0,55 s)
+    FrameAnimation {
+        running: r.relinchando >= 0 || Math.max.apply(null, r.parados) > 0
+        onTriggered: {
+            let dt = Math.min(frameTime, 0.05), p = r.parados.slice()
+            r.tPataleo += dt
+            for (let i = 0; i < 5; i++) {
+                let obj = 0
+                if (i === r.relinchando) {
+                    r.tRelincho += dt / 5
+                    let t = r.tRelincho * 5
+                    obj = t < 0.45 ? t / 0.45 : (t < 1.35 ? 1 : Math.max(0, 1 - (t - 1.35) / 0.55))
+                    if (t > 1.9 || r.estado !== "eligiendo") { r.relinchando = -1; obj = 0 }
+                    p[i] = obj * obj * (3 - 2 * obj)
+                } else p[i] = Math.max(0, p[i] - dt * 3)
+            }
+            r.parados = p
+        }
+    }
+
     // ---------- Disparo de largada (ver herramientas/disparo.py) ----------
     // Al disparar, la música baja casi a cero 1,5 s para que el tiro se oiga bien fuerte.
     property bool musicaBaja: false
@@ -821,26 +890,24 @@ Item {
                 delegate: Node {
                     required property int index
                     x: -131.25 + 52.5 * index
-                    Model { source: "#Cube"; y: 50; z: -53; scale: Qt.vector3d(0.035, 0.75, 1.1)
+                    // (a media altura y sin techo, para que se vean los caballos)
+                    Model { source: "#Cube"; y: 25; z: -53; scale: Qt.vector3d(0.035, 0.375, 1.1)
                             materials: PrincipledMaterial { baseColor: "#2f7d3a"; roughness: 0.6 } }
-                    Model { source: "#Cube"; y: 58; z: 2; scale: Qt.vector3d(0.06, 1.16, 0.06)
+                    Model { source: "#Cube"; y: 29; z: 2; scale: Qt.vector3d(0.06, 0.58, 0.06)
                             materials: PrincipledMaterial { baseColor: "#e8e8e8"; roughness: 0.4; metalness: 0.4 } }
-                    Model { source: "#Cube"; y: 58; z: -108; scale: Qt.vector3d(0.06, 1.16, 0.06)
+                    Model { source: "#Cube"; y: 29; z: -108; scale: Qt.vector3d(0.06, 0.58, 0.06)
                             materials: PrincipledMaterial { baseColor: "#e8e8e8"; roughness: 0.4; metalness: 0.4 } }
-                    Model { source: "#Cube"; y: 114; z: -53; scale: Qt.vector3d(0.05, 0.05, 1.12)
+                    Model { source: "#Cube"; y: 57; z: -53; scale: Qt.vector3d(0.05, 0.05, 1.12)
                             materials: PrincipledMaterial { baseColor: "#e8e8e8"; roughness: 0.4; metalness: 0.4 } }
                 }
             }
-            // vigas de arriba (adelante y atrás)
-            Model { source: "#Cube"; y: 116; z: 2; scale: Qt.vector3d(2.7, 0.07, 0.07); materials: PrincipledMaterial { baseColor: "#2f7d3a"; roughness: 0.5 } }
-            Model { source: "#Cube"; y: 116; z: -108; scale: Qt.vector3d(2.7, 0.07, 0.07); materials: PrincipledMaterial { baseColor: "#2f7d3a"; roughness: 0.5 } }
             // por carril: cartel con el número y las dos puertas
             Repeater3D {
                 model: 5
                 delegate: Node {
                     required property int index
                     x: r.carril(index)
-                    Model { source: "#Rectangle"; y: 103; z: 5; scale: Qt.vector3d(0.16, 0.16, 1)
+                    Model { source: "#Rectangle"; y: 49; z: 5.5; scale: Qt.vector3d(0.1, 0.1, 1)
                             materials: PrincipledMaterial {
                                 baseColorMap: Texture { source: Qt.resolvedUrl("auto/numero" + r.enCarrera[index] + ".png") }
                                 roughness: 0.6 } }
@@ -848,13 +915,13 @@ Item {
                     Node {
                         x: -26.25; z: 4
                         eulerRotation.y: -100 * r.puertas
-                        Model { source: "#Cube"; x: 12.8; y: 48; scale: Qt.vector3d(0.25, 0.72, 0.025)
+                        Model { source: "#Cube"; x: 12.8; y: 24; scale: Qt.vector3d(0.25, 0.36, 0.025)
                                 materials: PrincipledMaterial { baseColor: "#e04030"; roughness: 0.5 } }
                     }
                     Node {
                         x: 26.25; z: 4
                         eulerRotation.y: 100 * r.puertas
-                        Model { source: "#Cube"; x: -12.8; y: 48; scale: Qt.vector3d(0.25, 0.72, 0.025)
+                        Model { source: "#Cube"; x: -12.8; y: 24; scale: Qt.vector3d(0.25, 0.36, 0.025)
                                 materials: PrincipledMaterial { baseColor: "#e04030"; roughness: 0.5 } }
                     }
                 }
@@ -873,6 +940,8 @@ Item {
                 intensidad: Math.min(1, r.vs[index] / 143)
                 // trote cuando va despacio (al largar y después de la llegada), galope cuando va rápido
                 marcha: Math.max(0, Math.min(1, (r.vs[index] / r.velBase - 0.35) / 0.3))
+                parado: r.parados[index]
+                pataleo: r.tPataleo
             }
         }
         // polvo de los cascos (si el módulo de partículas no está, no se carga y no pasa nada)
