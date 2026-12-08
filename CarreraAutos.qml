@@ -1259,8 +1259,12 @@ Item {
             let i = porS[a]
             for (let b = 0; b < a; b++) {
                 let j = porS[b]
-                if (Math.abs(d[j] - d[i]) < 48 && s[i] > s[j] - distSegura) {
-                    s[i] = Math.max(s0[i], s[j] - distSegura)
+                // la distancia se mide sobre la línea del medio: por adentro de una curva cerrada
+                // el recorrido real es más corto (1 - curvatura × desvío), así que ahí se pide más
+                let k = curva(s[j] - medioAuto), dm = (d[i] + d[j]) / 2
+                let segura = distSegura / Math.max(0.35, 1 - k * dm)
+                if (Math.abs(d[j] - d[i]) < 48 && s[i] > s[j] - segura) {
+                    s[i] = Math.max(s0[i], s[j] - segura)
                     v[i] = Math.min(v[i], v[j])
                 }
             }
