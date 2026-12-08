@@ -1424,10 +1424,10 @@ Item {
             vb.yaw = girarCerca(vb.yaw, bordoVista ? bordoVista.yaw : vistaSeguir(camS, camDist).yaw)
             bordoVista = bordoVista ? mezclar(bordoVista, vb, Math.min(1, dtReal * 3), true) : vb
         }
-        // cámara del accidente: 4 s mirando el vuelco (corte de golpe), después vuelve suave
+        // cámara del accidente: 5,5 s mirando el vuelco (corte de golpe), después vuelve suave
         if (camChoque >= 0) {
             camChoqueT += dtReal
-            if (camChoqueT > 4 || camaraMeta) { camChoqueK = Math.max(0, camChoqueK - dtReal / 1.4); if (camChoqueK <= 0) camChoque = -1 }
+            if (camChoqueT > 5.5 || camaraMeta) { camChoqueK = Math.max(0, camChoqueK - dtReal / 1.4); if (camChoqueK <= 0) camChoque = -1 }
         }
         // vista de largada: termina el humo de las gomas y vuelve suave (en 1,6 s) a la de siempre
         if (camLargada > 0 && tCarrera > tPatinar) {
