@@ -1,0 +1,12 @@
+# Créditos de sonidos
+
+- Motores (`sonidos/motor1..5.wav`): recortes y cambios de tono de
+  "DeLorean DMC-12 rev and climb" de **sndadv** en Freesound (146188).
+- Ralentí y corte (`sonidos/ralenti.wav`, `sonidos/corte1..5.wav`): recortes de
+  "Subaru Impreza start up, idle, launch limiter" de **t33kno** en Freesound (369797).
+- Relinchos (`sonidos/relincho1..4.wav`): recortes de un video de TikTok de @juliomunoza
+  (uso personal; reemplazar si el repo se publica).
+- El resto de los sonidos: síntesis propia (`herramientas/*.py`).
+
+Revisar la licencia de cada sonido de Freesound en su página (CC0 no pide nada; CC-BY pide
+nombrar al autor, como acá).
