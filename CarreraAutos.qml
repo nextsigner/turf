@@ -794,7 +794,7 @@ Item {
     // En las curvas (la pista permite menos velocidad) baja marchas, y las sube al salir.
     // rpms: 0,3 ralentí .. 1 al máximo; el sonido va a playbackRate = rpm / 0,72.
     readonly property var cambiosDe: [6, 5, 6, 5, 6]
-    property var llamaradas: nArr(0)              // contador por auto: cada vez que sube, HumoAutos tira una llamarada
+    property var llamaradas: nArr(0)              // contador por auto: cada vez que sube, Auto.qml tira una llamarada
     property var rpms: nArr(0.3)
     property var marchas: nArr(1)
     property var cortes: nArr(0)          // segundos que faltan del corte al cambiar
@@ -1843,6 +1843,8 @@ Item {
                     color: r.colores[r.enCarrera[lugar.index] - 1]
                     giro: r.giros[lugar.index]
                     direccion: lugar.c ? 0 : r.direccionDe(lugar.index)
+                    llamaradas: r.llamaradas[lugar.index]
+                    conLlamas: r.ajustes ? r.ajustes.particulas : true
                 }
             }
         }

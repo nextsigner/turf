@@ -11,6 +11,18 @@ Node {
     property int numero: 1
     property color color: "red"          // (el color ya viene en la textura; se usa en el reflejo de los faros)
     property real giro: 0
+    // llamarada del escape: cada vez que sube llamaradas sale una (va pegada al auto)
+    property int llamaradas: 0
+    property bool conLlamas: true
+    property real llama: 0               // 1 recién largada .. 0 apagada
+    onLlamaradasChanged: if (conLlamas && llamaradas > 0) { animLlama.restart() }
+    SequentialAnimation {
+        id: animLlama
+        NumberAnimation { target: a; property: "llama"; from: 0.4; to: 1; duration: 35 }
+        NumberAnimation { target: a; property: "llama"; to: 0.75; duration: 60 }
+        NumberAnimation { target: a; property: "llama"; to: 0.95; duration: 45 }
+        NumberAnimation { target: a; property: "llama"; to: 0; duration: 140; easing.type: Easing.InQuad }
+    }
     property real direccion: 0           // grados que doblan las ruedas de adelante (+ = a la izquierda)
     property real brillo: 0              // 0.3 = 30 % más de brillo
     property real faros: 0.3             // 0 apagados .. 1 de noche (iluminan la pista y a los de adelante)
@@ -127,6 +139,32 @@ Node {
                 eulerRotation.x: a.giro
                 Model { source: Qt.resolvedUrl("auto/" + a.modelo + "/rueda" + index + ".mesh"); materials: [pintura] }
             }
+        }
+    }
+
+    // la llamarada: dos planos cruzados (acostado y parado) con la textura auto/llama.png, que
+    // apuntan hacia atrás desde el caño (atrás, abajo, a la derecha); brillan solos (sin luz)
+    PrincipledMaterial {
+        id: matLlama
+        baseColorMap: Texture { source: Qt.resolvedUrl("auto/llama.png") }
+        alphaMode: PrincipledMaterial.Blend
+        blendMode: PrincipledMaterial.Screen
+        lighting: PrincipledMaterial.NoLighting
+        cullMode: Material.NoCulling
+        depthDrawMode: Material.NeverDepthDraw
+    }
+    Node {
+        visible: a.llama > 0.01
+        position: Qt.vector3d(-15, 8, -a.m.punta + 2)
+        // largo y ancho según el momento (con un poco de temblor)
+        // (ancho en x e y, largo en z: el plano queda a lo largo del auto)
+        scale: Qt.vector3d(0.12 + 0.05 * a.llama, 0.12 + 0.05 * a.llama, 0.18 + 0.27 * a.llama)
+        Node {
+            Model { source: "#Rectangle"; eulerRotation.x: -90; y: 0; z: -50; materials: [matLlama] }
+        }
+        Node {
+            eulerRotation.z: 90
+            Model { source: "#Rectangle"; eulerRotation.x: -90; z: -50; materials: [matLlama] }
         }
     }
 }
