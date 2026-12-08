@@ -510,7 +510,7 @@ Item {
                     let v = 0.06 + 0.36 * Math.max(0, Math.min(1, 1 - d / 1700))
                     // al cambiar de marcha (sin acelerar un instante) baja
                     // (en la vista libre: ralentí bajito; sube con las vueltas cuando acelera)
-                    let libre = r.vistaLibre ? Math.max(0, Math.min(1, (r.rpms[index] - 0.32) / 0.25)) : 1
+                    let libre = r.vistaLibre ? 0.55 + 0.6 * (r.rpms[index] - 0.3) : 1
                     if (r.chocado[index]) return 0
                     return v * libre * (r.cortes[index] > 0 ? 0.55 : 1) * (0.75 + 0.25 * r.rpms[index]) * (r.escalaTiempo < 0.9 ? 0.45 : 1)
                 }
@@ -571,37 +571,15 @@ Item {
             if (ll) r.llamaradas = ll
         }
     }
-    // ralentí real (grabación) de cada auto quieto en la vista libre, cada uno con su tono
-    Instantiator {
-        id: ralentis
-        model: r.nAutos
-        delegate: MediaPlayer {
-            id: ral
-            required property int index
-            source: Qt.resolvedUrl("sonidos/ralenti.wav")
-            loops: MediaPlayer.Infinite
-            pitchCompensation: false
-            playbackRate: [1.0, 0.86, 1.12, 0.94, 1.2][index % 5]
-            audioOutput: AudioOutput {
-                device: salida.device
-                volume: {
-                    if (!r.vistaLibre || r.qs.length !== r.nAutos) return 0
-                    let q = r.qs[ral.index], d = Math.hypot(q.x - r.camX, q.z - r.camZ)
-                    // baja mientras ese auto acelera (lo tapa su motor)
-                    return (0.05 + 0.3 * Math.max(0, Math.min(1, 1 - d / 1500))) * (1 - Math.max(0, Math.min(1, (r.rpms[ral.index] - 0.32) / 0.25)))
-                }
-            }
-        }
-    }
     // motor.limitar(): al corte en la grilla; motor.play(): carrera (y chirrido); motor.stop(): nada
     QtObject {
         id: motor
         function todos(inst, f) { for (let i = 0; i < nAutos; i++) { let m = inst.objectAt(i); if (m) f(m) } }
         function ralenti() {
-            todos(motores, m => m.play()); todos(ralentis, m => m.play()); desfasar.restart()
+            todos(motores, m => m.play()); desfasar.restart()
         }
         function limitar() {
-            todos(motores, m => m.stop()); todos(ralentis, m => m.stop()); todos(limitadores, m => m.play())
+            todos(motores, m => m.stop()); todos(limitadores, m => m.play())
             desfasarCorte.restart()
         }
         function play() {
@@ -609,7 +587,7 @@ Item {
             gomas.play(); rodadura.play(); desfasar.restart()
         }
         function stop() {
-            todos(limitadores, m => m.stop()); todos(motores, m => m.stop()); todos(ralentis, m => m.stop())
+            todos(limitadores, m => m.stop()); todos(motores, m => m.stop())
             gomas.stop(); rodadura.stop()
         }
     }
