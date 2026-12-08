@@ -1350,15 +1350,19 @@ Item {
     }
 
     // ---------- Escena 3D ----------
+    // a cuánto dibuja la escena 3D (se ve junto a los FPS)
+    Binding { target: r.ajustes; property: "resDibujo"; when: r.ajustes !== null; value: vista3d.explicitTextureWidth + "x" + vista3d.explicitTextureHeight }
     View3D {
+        id: vista3d
         anchors.fill: parent
         camera: camara
-        // se dibuja a una parte de la resolución de la pantalla y se agranda (más liviano en
-        // celulares con pantallas de alta resolución; los textos de encima siguen nítidos):
-        // calidad alta 100 %, media 80 %, baja 65 %
-        readonly property real escalaRes: r.calidad === 2 ? 1.0 : (r.calidad === 1 ? 0.8 : 0.65)
-        explicitTextureWidth: Math.max(1, Math.round(width * escalaRes))
-        explicitTextureHeight: Math.max(1, Math.round(height * escalaRes))
+        // se dibuja a una parte de los píxeles reales de la pantalla (Ajustes › Resolución, aparte
+        // de la calidad) y se agranda; los textos de encima siguen nítidos. Se multiplica por la
+        // densidad de la pantalla: width y height son unidades lógicas, no píxeles.
+        readonly property real escalaRes: r.ajustes ? r.ajustes.escalasRes[r.ajustes.resolucion] : 0.5
+        readonly property real densidad: Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
+        explicitTextureWidth: Math.max(1, Math.round(width * densidad * escalaRes))
+        explicitTextureHeight: Math.max(1, Math.round(height * densidad * escalaRes))
 
         environment: SceneEnvironment {
             clearColor: "#0a1020"

@@ -90,6 +90,11 @@ Window {
     QtObject {
         id: ajustes
         property int calidad: 1          // 0 baja, 1 media, 2 alta
+        // resolución de la escena 3D, aparte de la calidad: parte de los píxeles reales de la
+        // pantalla (con la densidad: en la tele 1080p, 100 % = 1920x1080)
+        property int resolucion: 1       // 0: 25 %, 1: 50 %, 2: 75 %, 3: 100 %
+        readonly property var escalasRes: [0.25, 0.5, 0.75, 1.0]
+        property string resDibujo: ""    // a cuánto se está dibujando (lo pone el juego; se ve junto a los FPS)
         property bool sombras: true
         property bool particulas: true
         property bool musica: true
@@ -103,6 +108,7 @@ Window {
                 if (unik.fileExist(archivo())) {
                     let d = JSON.parse(unik.getFile(archivo()))
                     if (d.calidad !== undefined) calidad = d.calidad
+                    if (d.resolucion !== undefined) resolucion = d.resolucion
                     if (d.sombras !== undefined) sombras = d.sombras
                     if (d.particulas !== undefined) particulas = d.particulas
                     if (d.musica !== undefined) musica = d.musica
@@ -116,9 +122,10 @@ Window {
         }
         function guardar() {
             if (!cargados) return
-            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, sombras: sombras, particulas: particulas, musica: musica, voz: voz, fps: fps, limite60: limite60 })) } catch (e) {}
+            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, resolucion: resolucion, sombras: sombras, particulas: particulas, musica: musica, voz: voz, fps: fps, limite60: limite60 })) } catch (e) {}
         }
         onCalidadChanged: guardar()
+        onResolucionChanged: guardar()
         onSombrasChanged: guardar()
         onParticulasChanged: guardar()
         onMusicaChanged: guardar()
@@ -177,7 +184,7 @@ Window {
         Text {
             id: txFps
             anchors.centerIn: parent
-            text: cuadroFps.fps + " FPS  ·  mín " + cuadroFps.minimo
+            text: cuadroFps.fps + " FPS  ·  mín " + cuadroFps.minimo + (ajustes.resDibujo !== "" ? "  ·  " + ajustes.resDibujo : "")
             color: "white"; font.bold: true; font.pixelSize: w.fs * 1.1
         }
         FrameAnimation {
@@ -229,6 +236,12 @@ Window {
                         elegida: ajustes.calidad
                         onElegir: (i) => ajustes.calidad = i
                     }
+                    FilaAjuste {
+                        titulo: "Resolución"
+                        opciones: ["25 %", "50 %", "75 %", "100 %"]
+                        elegida: ajustes.resolucion
+                        onElegir: (i) => ajustes.resolucion = i
+                    }
                     FilaAjuste { titulo: "Sombras"; opciones: ["Sí", "No"]; elegida: ajustes.sombras ? 0 : 1; onElegir: (i) => ajustes.sombras = (i === 0) }
                     FilaAjuste { titulo: "Partículas"; opciones: ["Sí", "No"]; elegida: ajustes.particulas ? 0 : 1; onElegir: (i) => ajustes.particulas = (i === 0) }
                     FilaAjuste { titulo: "Música"; opciones: ["Sí", "No"]; elegida: ajustes.musica ? 0 : 1; onElegir: (i) => ajustes.musica = (i === 0) }
@@ -237,7 +250,7 @@ Window {
                     FilaAjuste { titulo: "Mostrar FPS"; opciones: ["Sí", "No"]; elegida: ajustes.fps ? 0 : 1; onElegir: (i) => ajustes.fps = (i === 0) }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: "Alta: resolución completa (más nítido). Media: 80 %. Baja: 65 %, sin suavizado de bordes, sombras más simples y sin árboles del fondo (más fluido)."
+                        text: "Calidad: alta con suavizado de bordes fuerte y sombras finas; media, intermedia; baja, sin suavizado, sombras simples y sin árboles del fondo. Resolución: cuántos píxeles de la pantalla se dibujan en 3D (100 % = la resolución real, más nítido pero más pesado; en el celular conviene 50 %, en la tele 75 o 100 %). Con Mostrar FPS se ve la resolución a la que dibuja."
                         color: "#c0c0c0"; font.bold: true; font.pixelSize: w.fs * 0.7
                     }
                     Opcion { texto: "Cerrar"; onClick: w.verAjustes = false }
