@@ -49,6 +49,22 @@ def loop(y, t0, largo=2.0, fundido=0.06):
     return z
 
 
+def granular(x, t0, t1, largo=6.0, grano=0.11, semilla=1):
+    """Textura larga sin repetición a partir de un tramo corto y parejo: granos de ~0,1 s
+    tomados al azar del tramo, con ventana suave y superpuestos a la mitad (así no se nota un
+    loop que se repite). El final se funde con el principio."""
+    r = np.random.default_rng(semilla)
+    a, b = int(t0 * SR0), int(t1 * SR0)
+    n = int(largo * SR0); g = int(grano * SR0); paso = g // 2
+    win = np.hanning(g); y = np.zeros(n + g)
+    for i in range(0, n, paso):
+        j = r.integers(a, b - g)
+        y[i:i + g] += x[j:j + g] * win
+    c = int(0.08 * SR0)
+    y[:c] = y[:c] * np.linspace(0, 1, c) + y[n:n + c] * np.linspace(1, 0, c)
+    return y[:n]
+
+
 def tono(x, factor):
     """remuestrea a 22050 subiendo el tono por factor"""
     return resample_poly(x, 100, int(round(200 * factor)))
@@ -57,14 +73,15 @@ def tono(x, factor):
 if __name__ == '__main__':
     x = leer(sys.argv[1])
     y = aplanar(x, 9.0, 18.4, 255)
-    adentro = {1: (1.0, 1.0), 2: (3.0, 0.84), 3: (5.0, 0.93), 4: (2.0, 1.08), 5: (6.0, 0.78)}
+    # loops largos (5 s): con loops cortos se nota la repetición y suena a máquina
+    adentro = {1: (0.5, 1.0), 2: (2.5, 0.84), 3: (0.5, 0.93), 4: (1.5, 1.08), 5: (2.0, 0.78)}
     for i, (t0, f) in adentro.items():
-        guardar(f'sonidos/motor{i}.wav', tono(loop(y, t0), f)); print('motor', i, '(adentro)')
+        guardar(f'sonidos/motor{i}.wav', tono(loop(y, t0, 5.0, 0.12), f)); print('motor', i, '(adentro)')
     if len(sys.argv) > 2:
         e = leer(sys.argv[2])
-        escape = loop(e, 6.45, 0.9, 0.05)                 # parejo a ~6000 rpm (tono ~210 Hz)
-        for i, f in ((1, 1.2), (3, 1.05), (5, 1.32)):
-            guardar(f'sonidos/motor{i}.wav', tono(escape, f)); print('motor', i, '(escape)')
+        # el tramo parejo a ~6000 rpm dura ~1 s: se arma una textura de 6 s con granos al azar
+        for i, f, sem in ((1, 1.2, 1), (3, 1.05, 2), (5, 1.32, 3)):
+            guardar(f'sonidos/motor{i}.wav', tono(granular(e, 6.45, 7.35, semilla=sem), f)); print('motor', i, '(escape)')
         for i, (t0, t1) in enumerate(((2.04, 2.35), (3.25, 3.85), (4.49, 4.95)), 1):
             p = e[int(t0 * SR0):int(t1 * SR0)].copy(); c = int(0.01 * SR0)
             p[:c] *= np.linspace(0, 1, c); p[-int(0.05 * SR0):] *= np.linspace(1, 0, int(0.05 * SR0))
