@@ -59,7 +59,8 @@ if __name__ == '__main__':
     dl = lfilter(b, a, dl); sb = lfilter(b, a, sb)
     # motores: dos tramos parejos del DeLorean (subiendo despacio), a distintos tonos
     A = loop(dl, 25.6, 27.6); B = loop(dl, 31.3, 32.9)
-    for i, (src, f) in enumerate(((A, 2.0), (B, 1.45), (A, 1.7), (B, 1.75), (A, 2.3)), 1):
+    # (los motores ahora salen de herramientas/motor_civic.py; con --delorean, los de antes)
+    for i, (src, f) in enumerate(((A, 2.0), (B, 1.45), (A, 1.7), (B, 1.75), (A, 2.3)) if '--delorean' in sys.argv else (), 1):
         guardar(f'sonidos/motor{i}.wav', tono(src, f)); print('motor', i)
     # ralentí del Subaru
     guardar('sonidos/ralenti.wav', loop(sb, 2.5, 6.5, 0.1)); print('ralenti')

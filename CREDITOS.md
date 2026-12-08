@@ -1,7 +1,8 @@
 # Créditos de sonidos
 
-- Motores (`sonidos/motor1..5.wav`): recortes y cambios de tono de
-  "DeLorean DMC-12 rev and climb" de **sndadv** en Freesound (146188).
+- Motores (`sonidos/motor1..5.wav`): un Honda Civic subiendo vueltas en pista, de un video que
+  pasó Ricardo (tono aplanado y loops con `herramientas/motor_civic.py`). Antes: "DeLorean
+  DMC-12 rev and climb" de **sndadv** en Freesound (146188).
 - Ralentí y corte (`sonidos/ralenti.wav`, `sonidos/corte1..5.wav`): recortes de
   "Subaru Impreza start up, idle, launch limiter" de **t33kno** en Freesound (369797).
 - Relinchos (`sonidos/relincho1..4.wav`): recortes de un video de TikTok de @juliomunoza
