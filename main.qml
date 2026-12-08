@@ -41,7 +41,7 @@ Window {
     property int pistaAutos: -1
     property int cieloAutos: -1
     property bool forzarVuelco: false
-    property int cantidadAutos: 5       // submenú de autos: 3 a 8
+    property int cantidadAutos: 5       // submenú de autos: 3 a 10
     property int vueltasAutos: 2        // submenú de autos: 2 a 5 (Gálvez y óvalo)   // submenú de autos: que siempre vuelque alguno (Gálvez y óvalo)
 
     function cargar() {
@@ -333,12 +333,15 @@ Window {
                 }
                 FilaEleccion {
                     titulo: "Cantidad de autos"
-                    opciones: ["3", "4", "5", "6", "7", "8"]
-                    detalles: ["En la recta, un carril por auto", "", "", "Gálvez y óvalo: largan en grilla", "", ""]
+                    opciones: ["3", "4", "5", "6", "7", "8", "9", "10"]
+                    detalles: ["En la recta, un carril por auto", "", "", "Gálvez y óvalo: largan en grilla de a dos", "", "", "", ""]
                     elegida: w.cantidadAutos - 3
                     onElegir: (i) => w.cantidadAutos = i + 3
                 }
                 FilaEleccion {
+                    // (en la recta no se elige: es una sola pasada)
+                    enabled: w.pistaAutos !== 2
+                    opacity: enabled ? 1 : 0.35
                     titulo: "Vueltas"
                     opciones: ["2", "3", "4", "5"]
                     detalles: ["Gálvez y óvalo (la recta es una sola pasada)", "", "", ""]

@@ -28,7 +28,7 @@ Item {
     // Pista: 5 carriles de 50 de ancho. El avance de cada auto (ss) se mide sobre la línea
     // central del circuito: todos los carriles valen lo mismo.
     readonly property real anchoCarril: 50
-    // cantidad de autos (3 a 8, del submenú) y vueltas (2 a 5, en Gálvez y óvalo)
+    // cantidad de autos (3 a 10, del submenú) y vueltas (2 a 5, en Gálvez y óvalo)
     property int nAutos: 5
     property int vueltasElegidas: 2
     // recta: un carril por auto; Gálvez y óvalo: siempre 5 (con más autos largan en grilla)
@@ -39,9 +39,15 @@ Item {
     readonly property real centroCarriles: circ.abierta ? bordeIzq - medioAncho : 0
     function nArr(v) { let a = []; for (let i = 0; i < nAutos; i++) a.push(v); return a }
     function idxs() { let a = []; for (let i = 0; i < nAutos; i++) a.push(i); return a }
-    function carrilInicial(i) { return i % nCarriles }
-    function filaInicial(i) { return Math.floor(i / nCarriles) }
-    readonly property real sepFila: 190            // de una fila de la grilla a la siguiente
+    // Largada: hasta 5 (y siempre en la recta) todos en la misma línea. Más de 5 en Gálvez y óvalo:
+    // grilla de a dos como la Fórmula 1, en los carriles 2 y 4, cada auto un poco más atrás que el
+    // anterior y corrido al otro carril. Los de atrás tienen un plus de velocidad parejo durante
+    // la carrera que compensa justo lo que largan atrás: todos tienen la misma chance.
+    readonly property bool grillaDeADos: !circ.abierta && nAutos > 5
+    readonly property real pasoGrilla: 85          // de un auto al siguiente (en el mismo carril: 170)
+    function carrilInicial(i) { return grillaDeADos ? [1, 3][i % 2] : i % nCarriles }
+    function sInicial(i) { return grillaDeADos ? -i * pasoGrilla : 0 }
+    function ventajaGrilla(i) { return (largo - sInicial(i)) / largo }
     function carrilDe(dd) { return Math.round((dd - centroCarriles) / anchoCarril + (nCarriles - 1) / 2) }
     // circuito de esta carrera (sale uno al azar en cada carrera, ver herramientas/circuito.py):
     // 0 Gálvez y 1 óvalo, a 2 vueltas; 2 la recta, abierta, de una sola pasada (unos 30 s)
@@ -92,7 +98,7 @@ Item {
     property string estado: "eligiendo"         // eligiendo, cuenta, carrera, fin
     property int cielo: 0                       // 0 día, 1 atardecer, 2 noche, 3 nublado (Cielo.qml)
     property int cuenta: 3
-    property var ss: idxs().map(i => -filaInicial(i) * sepFila)   // avance de la trompa de cada auto (0 = línea de largada; atrás si hay grilla)
+    property var ss: idxs().map(sInicial)   // avance de la trompa de cada auto (0 = línea de largada; atrás si hay grilla)
     property var vs: nArr(0)
     property var giros: nArr(0)         // ángulo de las ruedas (grados)
     property int vueltaPuntero: 1
@@ -414,16 +420,6 @@ Item {
             v = mezclar(v, b, kb, true)
         }
         v = mezclar(v, vistaMeta(), camK)
-        if (camChoque >= 0 && camChoqueK > 0.001 && chq[camChoque]) {
-            let c = chq[camChoque]
-            if (!choqueVista) {
-                // desde donde dejó la pista, un poco atrás y al costado, alto
-                choqueVista = { x: c.x - c.tx * 380 + c.tz * 220, z: c.z - c.tz * 380 - c.tx * 220 }
-            }
-            let w = vistaHacia(choqueVista.x, 150, choqueVista.z, c.x, 10, c.z); w.yaw = girarCerca(w.yaw, v.yaw)
-            let k = camChoqueK * camChoqueK * (3 - 2 * camChoqueK)
-            v = mezclar(v, w, k)
-        }
         if (camLargada > 0 && camLargadaK > 0.001) {
             let k = camLargadaK * camLargadaK * (3 - 2 * camLargadaK)
             let l = vistaLargada(); l.yaw = girarCerca(l.yaw, v.yaw)
@@ -713,7 +709,11 @@ Item {
         chq = h
         sonarChoque(q)
         decir(unoDe(["¡" + nombreDe(enCarrera[i]) + " se pasó de largo y volcó!", "¡Se olvidó de frenar " + nombreDe(enCarrera[i]) + "! ¡Volcó en el pasto!"]), true)
-        if (!camaraMeta && orden.length === 0) { camChoque = i; camChoqueT = 0; choqueVista = null; camChoqueK = 1; camSuave = null }
+        // ventanita con la cámara del accidente (abajo a la derecha); la carrera sigue en la pantalla
+        if (camChoque < 0 || (chq[camChoque] && chq[camChoque].quieto)) {
+            camChoque = i; camChoqueT = 0; camChoqueK = 1
+            choqueVista = { x: q.x - h[i].tx * 380 + h[i].tz * 220, z: q.z - h[i].tz * 380 - h[i].tx * 220 }
+        }
     }
     // física del vuelco. Tres maneras (se sortea), para que no sea siempre igual:
     //  0) de costado: al salir de la pista da una vuelta y media sobre su largo y queda panza arriba
@@ -1152,7 +1152,7 @@ Item {
         sortear()
         cancion = (cancion + 1) % canciones.length
         musica.play()
-        ss = idxs().map(i => -filaInicial(i) * sepFila)     // con más de 5 en Gálvez/óvalo: grilla
+        ss = idxs().map(sInicial)                           // con más de 5 en Gálvez/óvalo: grilla de a dos
         carrilesReiniciar()
         vs = nArr(0)
         calcularQs()
@@ -1286,7 +1286,7 @@ Item {
             let permitido = fvPermitido(s[i])
             let sube = aAcel * (1.25 - 0.13 * marchas[i]) / (velBase * kVel)
             fva[i] = Math.min(permitido, fva[i] + Math.max(0.02, sube) * dt)
-            s[i] += v[i] * kVel * fva[i] * factorLinea(s[i], desvios[i]) * factorAcel(s[i]) * rebufo(i, s0, desvios) * dt
+            s[i] += v[i] * kVel * fva[i] * factorLinea(s[i], desvios[i]) * factorAcel(s[i]) * rebufo(i, s0, desvios) * (llego[i] ? 1 : ventajaGrilla(i)) * dt
         }
         // nadie pisa al de adelante en su franja: del primero al último, cada uno queda detrás
         let d = desvios.slice(), c = carrilObj.slice(), lv = latVel.slice(), pc = proxCambio.slice()
@@ -1472,10 +1472,10 @@ Item {
             vb.yaw = girarCerca(vb.yaw, bordoVista ? bordoVista.yaw : vistaSeguir(camS, camDist).yaw)
             bordoVista = bordoVista ? mezclar(bordoVista, vb, Math.min(1, dtReal * 3), true) : vb
         }
-        // cámara del accidente: 5,5 s mirando el vuelco (corte de golpe), después vuelve suave
+        // ventanita del accidente: 6 s, después se desvanece
         if (camChoque >= 0) {
             camChoqueT += dtReal
-            if (camChoqueT > 5.5 || camaraMeta) { camChoqueK = Math.max(0, camChoqueK - dtReal / 1.4); if (camChoqueK <= 0) camChoque = -1 }
+            if (camChoqueT > 6 || camaraMeta) { camChoqueK = Math.max(0, camChoqueK - dtReal / 0.6); if (camChoqueK <= 0) camChoque = -1 }
         }
         // vista de largada: termina el humo de las gomas y vuelve suave (en 1,6 s) a la de siempre
         if (camLargada > 0 && tCarrera > tPatinar) {
@@ -1553,6 +1553,51 @@ Item {
     }
 
     // ---------- Escena 3D ----------
+    // ---------- Ventanita del accidente (20 % de la pantalla, abajo a la derecha) ----------
+    // Otra vista de la misma escena con su propia cámara, que mira el vuelco desde afuera de la
+    // pista; la vista principal sigue con la carrera.
+    readonly property var vistaPip: {
+        if (camChoque < 0 || !chq[camChoque] || !choqueVista) return null
+        let c = chq[camChoque]
+        return vistaHacia(choqueVista.x, 150, choqueVista.z, c.x, 10, c.z)
+    }
+    Rectangle {
+        id: pip
+        visible: r.estado === "carrera" && r.camChoque >= 0 && r.vistaPip !== null
+        opacity: r.camChoqueK
+        // 20 % del área de la pantalla, con su misma forma
+        width: r.width * 0.447; height: r.height * 0.447
+        anchors.right: parent.right; anchors.bottom: parent.bottom
+        anchors.rightMargin: r.fs * 0.5
+        anchors.bottomMargin: (panelAbajo.visible ? panelAbajo.height : r.SafeArea.margins.bottom) + r.fs * 0.5
+        z: 40
+        color: "black"; border.color: "white"; border.width: 3; radius: r.fs * 0.3
+        View3D {
+            anchors.fill: parent; anchors.margins: 3
+            importScene: vista3d.scene
+            camera: camPip
+            environment: vista3d.environment
+            // (a la mitad de resolución que la principal: es chica y así pesa poco)
+            explicitTextureWidth: Math.max(1, Math.round(width * vista3d.densidad * vista3d.escalaRes * 0.6))
+            explicitTextureHeight: Math.max(1, Math.round(height * vista3d.densidad * vista3d.escalaRes * 0.6))
+            renderMode: View3D.Offscreen
+            PerspectiveCamera {
+                id: camPip
+                position: r.vistaPip ? Qt.vector3d(r.vistaPip.x, r.vistaPip.y, r.vistaPip.z) : Qt.vector3d(0, 100, 0)
+                eulerRotation.y: r.vistaPip ? r.vistaPip.yaw : 0
+                eulerRotation.x: r.vistaPip ? r.vistaPip.pitch : 0
+                fieldOfView: 45
+                clipNear: 5
+                clipFar: 9000
+            }
+        }
+        Text {
+            anchors.left: parent.left; anchors.top: parent.top; anchors.margins: r.fs * 0.4
+            text: "⚠ ¡VOLCÓ " + (r.camChoque >= 0 ? r.nombreDe(r.enCarrera[r.camChoque]).toUpperCase() : "") + "!"
+            color: "white"; font.bold: true; font.pixelSize: r.fs * 1.0
+            style: Text.Outline; styleColor: "black"
+        }
+    }
     // a cuánto dibuja la escena 3D (se ve junto a los FPS)
     Binding { target: r.ajustes; property: "resDibujo"; when: r.ajustes !== null; value: vista3d.explicitTextureWidth + "x" + vista3d.explicitTextureHeight }
     View3D {
@@ -1677,7 +1722,7 @@ Item {
             model: r.nAutos
             delegate: Node {
                 required property int index
-                readonly property var p: r.punto(-60 - r.filaInicial(index) * r.sepFila)
+                readonly property var p: r.punto(-60 + r.sInicial(index))
                 readonly property real o: r.desvioCarril(r.carrilInicial(index))
                 x: p.x + p.tz * o; z: p.z - p.tx * o; y: 0.4
                 eulerRotation.y: Math.atan2(p.tx, p.tz) * 180 / Math.PI

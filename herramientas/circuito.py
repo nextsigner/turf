@@ -183,13 +183,13 @@ def solo_lineas_y_pianos(nombre):
 
 
 def recta_carriles():
-    """La recta con 3 a 8 carriles (uno por auto): asfalto, líneas, pianos y llegada en
+    """La recta con 3 a 10 carriles (uno por auto): asfalto, líneas, pianos y llegada en
     pista/recta/c<N>/. El borde izquierdo (gradas, torres) queda en h; se ensancha a la derecha."""
     meta = (30 - 1) * VELBASE * 1.35
     pre, post = 700, 7000
     xs = np.linspace(-pre, meta + post, 4000) - meta / 2
     p = Pista('recta', xs, np.zeros_like(xs), abierta=True, pre=pre, meta=meta, post=post, vueltas=1)
-    for n in range(3, 9):
+    for n in range(3, 11):
         izq, der = h, h - n * CARRIL
         carpeta = f'pista/recta/c{n}'; os.makedirs(carpeta, exist_ok=True)
         partes = {
