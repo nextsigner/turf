@@ -642,13 +642,14 @@ Item {
         let curvas = curvasDelCircuito()
         if (curvas.length === 0) return
         let autos = [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5)
-        let cs = curvas.filter(c => c.e + 60 > 1800 && c.e + 60 < Math.min(largoVuelta, largo - 1500))
+        // vuelca ya metido en la curva (un poco antes del vértice), no en la recta de antes
+        let enCurva = c => Math.max(c.e + 60, c.m - 220)
+        let cs = curvas.filter(c => enCurva(c) > 1800 && enCurva(c) < Math.min(largoVuelta, largo - 1500))
                        .sort(() => Math.random() - 0.5).slice(0, n)
         let ve = vuelcoEn.slice()
         for (let k = 0; k < cs.length; k++) {
             // siempre en la primera vuelta (así se ve bien), pero no en los primeros segundos
-            let x = cs[k].e + 60
-            if (x > 1800 && x < Math.min(largoVuelta, largo - 1500)) ve[autos[k]] = x
+            ve[autos[k]] = enCurva(cs[k])
         }
         vuelcoEn = ve
         console.warn("[turf] vuelcos planeados:", JSON.stringify(ve))
@@ -686,7 +687,11 @@ Item {
     function volcar(i, q, vel) {
         let c = chocado.slice(); c[i] = true; chocado = c; nChocados++
         let h = chq.slice()
-        h[i] = { x: q.x, z: q.z, tx: q.tx, tz: q.tz, yaw: q.yaw, vel: Math.max(vel, velBase * 0.8), rueda: 0, roll: 0, y: 0, t: 0, quieto: false, lado: Math.random() < 0.5 ? 1 : -1 }
+        // sale hacia afuera de la curva (30° desde la tangente): siempre termina en el pasto
+        let k = curva(ss[i]), afuera = k >= 0 ? -1 : 1, a = 30 * Math.PI / 180
+        let lx = q.tz, lz = -q.tx                       // izquierda
+        let dx = Math.cos(a) * q.tx + Math.sin(a) * afuera * lx, dz = Math.cos(a) * q.tz + Math.sin(a) * afuera * lz
+        h[i] = { x: q.x, z: q.z, tx: dx, tz: dz, yaw: Math.atan2(dx, dz) * 180 / Math.PI, vel: Math.max(vel, velBase * 0.8), rueda: 0, roll: 0, y: 0, t: 0, quieto: false, lado: Math.random() < 0.5 ? 1 : -1 }
         chq = h
         sonarChoque(q)
         decir(unoDe(["¡" + nombreDe(enCarrera[i]) + " se pasó de largo y volcó!", "¡Se olvidó de frenar " + nombreDe(enCarrera[i]) + "! ¡Volcó en el pasto!"]), true)
