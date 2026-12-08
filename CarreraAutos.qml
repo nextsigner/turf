@@ -891,7 +891,7 @@ Item {
     function petardear(i, fuerza) {
         if (qs.length !== nAutos) return
         let q = qs[i], d = Math.hypot(q.x - camX, q.z - camZ)
-        let vol = fuerza * Math.max(0, Math.min(1, 1 - d / 1600))
+        let vol = fuerza * (0.3 + 0.7 * Math.max(0, Math.min(1, 1 - d / 1600)))   // (se oye aunque la cámara siga de lejos)
         if (vol < 0.05) return
         let p = petardos.objectAt(petardoSig); petardoSig = (petardoSig + 1) % 3
         if (!p) return

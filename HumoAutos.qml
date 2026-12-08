@@ -55,9 +55,9 @@ Node {
                 readonly property bool largada: h.carrera ? h.carrera.tCarrera < 1.5 : false
                 // llamarada: cada vez que el juego sube el contador de este auto (al subir de marcha)
                 readonly property int llamaradas: h.carrera ? h.carrera.llamaradas[index] : 0
-                onLlamaradasChanged: if (llamaradas > 0) escape.burst(16)
+                onLlamaradasChanged: if (llamaradas > 0) cano.burst(16)
                 ParticleEmitter3D {
-                    id: escape
+                    id: cano          // (no "escape": es una función de JavaScript)
                     system: sistema
                     particle: llama
                     emitRate: 0
