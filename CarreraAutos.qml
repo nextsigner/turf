@@ -470,6 +470,12 @@ Item {
         }
         if (!elegido) elegido = dispositivos.defaultAudioOutput
         let antes = nombreSalida
+        if (r.ajustes && r.ajustes.salidaAudio === 0) {
+            // automática: no se toca la salida (Android la elige: tele con Smart Connect, Bluetooth…)
+            nombreSalida = "automática (sistema)"
+            console.warn("[turf] audio por:", nombreSalida, "| disponibles:", outs.map(o => o.description).join(", "))
+            return
+        }
         salida.device = elegido
         nombreSalida = elegido.description
         console.warn("[turf] audio por:", nombreSalida, "| disponibles:", outs.map(o => o.description).join(", "))

@@ -96,6 +96,9 @@ Window {
         // resolución de la escena 3D, aparte de la calidad: parte de los píxeles reales de la
         // pantalla (con la densidad: en la tele 1080p, 100 % = 1920x1080)
         property int resolucion: 1       // 0: 25 %, 1: 50 %, 2: 75 %, 3: 100 %
+        // salida de audio: 0 automática (la decide Android: va a la tele con Smart Connect, al
+        // Bluetooth si está conectado), 1 la elige el juego (pantalla externa, Bluetooth, USB)
+        property int salidaAudio: 0
         readonly property var escalasRes: [0.25, 0.5, 0.75, 1.0]
         property string resDibujo: ""    // a cuánto se está dibujando (lo pone el juego; se ve junto a los FPS)
         property bool sombras: true
@@ -112,6 +115,7 @@ Window {
                     let d = JSON.parse(unik.getFile(archivo()))
                     if (d.calidad !== undefined) calidad = d.calidad
                     if (d.resolucion !== undefined) resolucion = d.resolucion
+                    if (d.salidaAudio !== undefined) salidaAudio = d.salidaAudio
                     if (d.sombras !== undefined) sombras = d.sombras
                     if (d.particulas !== undefined) particulas = d.particulas
                     if (d.musica !== undefined) musica = d.musica
@@ -125,10 +129,11 @@ Window {
         }
         function guardar() {
             if (!cargados) return
-            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, resolucion: resolucion, sombras: sombras, particulas: particulas, musica: musica, voz: voz, fps: fps, limite60: limite60 })) } catch (e) {}
+            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, resolucion: resolucion, salidaAudio: salidaAudio, sombras: sombras, particulas: particulas, musica: musica, voz: voz, fps: fps, limite60: limite60 })) } catch (e) {}
         }
         onCalidadChanged: guardar()
         onResolucionChanged: guardar()
+        onSalidaAudioChanged: guardar()
         onSombrasChanged: guardar()
         onParticulasChanged: guardar()
         onMusicaChanged: guardar()
@@ -244,6 +249,12 @@ Window {
                         opciones: ["25 %", "50 %", "75 %", "100 %"]
                         elegida: ajustes.resolucion
                         onElegir: (i) => ajustes.resolucion = i
+                    }
+                    FilaAjuste {
+                        titulo: "Salida de audio"
+                        opciones: ["Automática", "Elegida por el juego"]
+                        elegida: ajustes.salidaAudio
+                        onElegir: (i) => ajustes.salidaAudio = i
                     }
                     FilaAjuste { titulo: "Sombras"; opciones: ["Sí", "No"]; elegida: ajustes.sombras ? 0 : 1; onElegir: (i) => ajustes.sombras = (i === 0) }
                     FilaAjuste { titulo: "Partículas"; opciones: ["Sí", "No"]; elegida: ajustes.particulas ? 0 : 1; onElegir: (i) => ajustes.particulas = (i === 0) }
