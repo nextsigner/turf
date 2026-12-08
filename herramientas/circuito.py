@@ -144,6 +144,44 @@ def juntar(partes):
     return np.vstack(P_), np.vstack(N_), np.vstack(U_), np.vstack(F_)
 
 
+def lineas(p):
+    # Gálvez (como el real): solo las líneas blancas de los bordes, sin las que separan carriles
+    offs = [-h, h] if p.nombre == 'galvez' else np.arange(-h, h + 1, CARRIL)
+    return [cinta(p, o - 1.3, o + 1.3, 0.3, 20) for o in offs]
+
+
+def pianos(p):
+    lados = lambda s0=None, s1=None: [cinta(p, -h - PIANO, -h, 0.2, 10, s0, s1, escU=PIANO, escV=40),
+                                      cinta(p, h, h + PIANO, 0.2, 10, s0, s1, escU=PIANO, escV=40)]
+    if p.nombre != 'galvez': return lados()
+    # Gálvez (como el real): pianos solo en las curvas (donde el radio es menor a 900), con un
+    # poco de margen antes y después
+    sv, X, Z, TX, TZ, paso = p.muestrear(20)
+    ang = np.unwrap(np.arctan2(TZ, TX))
+    kap = gaussian_filter1d(np.abs(np.gradient(ang)) / paso, 2, mode='wrap')
+    curva = 1 / np.maximum(kap, 1e-6) < 900
+    curva = np.convolve(curva.astype(float), np.ones(9), 'same') > 0      # margen: 4 puntos (80) a cada lado
+    partes = []; i = 0; n = len(sv)
+    while i < n:
+        if curva[i]:
+            j = i
+            while j + 1 < n and curva[j + 1]: j += 1
+            if j > i: partes += lados(float(sv[i]), float(sv[j]))
+            i = j + 1
+        else: i += 1
+    return partes
+
+
+def solo_lineas_y_pianos(nombre):
+    """regenera solo lineas.mesh y pianos.mesh de un circuito (sin tocar el resto)"""
+    p = {'galvez': lambda: Pista('galvez', *trazado_galvez()), 'ovalo': lambda: Pista('ovalo', *trazado_ovalo())}[nombre]()
+    for nom, partes in (('lineas', lineas(p)), ('pianos', pianos(p))):
+        P_, N_, U_, F_ = juntar(partes)
+        assert len(P_) < 65000, (nombre, nom, len(P_))
+        guardar(f'pista/{nombre}/{nom}.mesh', P_, N_, U_, F_)
+        print(nombre, nom, len(F_), 'triángulos')
+
+
 def generar(p):
     nom = p.nombre
     carpeta = f'pista/{nom}'
@@ -208,9 +246,8 @@ def generar(p):
         guardar(f'{carpeta}/{nombre}.mesh', P_, N_, U_, F_)
     # asfalto (UV repetida cada 60 unidades)
     una('asfalto', [cinta(p, -h, h, 0, 20 if p.L > 25000 else 10, escU=60, escV=60)])
-    una('lineas', [cinta(p, o - 1.3, o + 1.3, 0.3, 20) for o in np.arange(-h, h + 1, CARRIL)])
-    una('pianos', [cinta(p, -h - PIANO, -h, 0.2, 10, escU=PIANO, escV=40),
-                   cinta(p, h, h + PIANO, 0.2, 10, escU=PIANO, escV=40)])
+    una('lineas', lineas(p))
+    una('pianos', pianos(p))
     una('llegada', [cinta(p, -h, h, 0.5, 4, p.meta - 6, p.meta + 6, escU=ANCHO / 20, escV=6)])
     # gradas: a la izquierda de la recta de llegada
     esc = []
@@ -280,6 +317,9 @@ def texturas():
 
 
 if __name__ == '__main__':
+    import sys
+    if len(sys.argv) > 2 and sys.argv[1] == '--lineas-y-pianos':
+        solo_lineas_y_pianos(sys.argv[2]); sys.exit()
     os.makedirs('pista', exist_ok=True)
     personas.generarMallas()
     pistas = [Pista('galvez', *trazado_galvez()), Pista('ovalo', *trazado_ovalo())]

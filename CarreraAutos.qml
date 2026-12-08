@@ -1342,7 +1342,7 @@ Item {
             if (chocado[i]) f = chq[i] && !chq[i].quieto && chq[i].vel > 60 ? 1 : 0     // patina mientras vuelca
             fr.push(f)
             // chispas: por el carril de afuera o de adentro (pisa el piano) en cualquier curva
-            ch.push(!chocado[i] && Math.abs(d[i]) >= 95 && Math.abs(curva(s[i])) > 1 / 1300 && v[i] > velBase * 0.4 ? 1 : 0)
+            ch.push(!chocado[i] && Math.abs(d[i]) >= 95 && Math.abs(curva(s[i])) > (circ.nombre === "galvez" ? 1 / 900 : 1 / 1300) && v[i] > velBase * 0.4 ? 1 : 0)
         }
         frenadas = fr; chispas = ch
         for (let i = 0; i < 5; i++) {
