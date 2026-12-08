@@ -843,7 +843,7 @@ Item {
             // sube: corte, y en 6 de cada 10 cambios una llamarada del escape con su petardo
             if (m > mc[i]) {
                 ct[i] = 0.14
-                if (Math.random() < 0.6) { let ll = llamaradas.slice(); ll[i]++; llamaradas = ll; petardear(i, 0.4) }
+                if (Math.random() < 0.6) { let ll = llamaradas.slice(); ll[i]++; llamaradas = ll; petardear(i, 0.75) }
             }
             if (m < mc[i] && Math.random() < 0.7) petardear(i, 0.1)                        // rebaja: petardeo (bajito)
             mc[i] = m
