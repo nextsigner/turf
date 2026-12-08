@@ -603,7 +603,7 @@ Item {
         onTriggered: { for (let i = 0; i < 5; i++) { let m = motores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
     }
     // ---------- Vuelcos (solo Gálvez y óvalo) ----------
-    // En el 70 % de las carreras un auto se olvida de frenar en una curva: sigue derecho, se va
+    // En el 60 % de las carreras un auto se olvida de frenar en una curva: sigue derecho, se va
     // al pasto, da una vuelta y media y queda volcado prendido fuego. En el 15 % de esas, pasa
     // con 2 autos en 2 curvas distintas. El volcado no llega: queda último (y abandona).
     property var vuelcoEn: [-1, -1, -1, -1, -1]       // distancia de la largada donde vuelca cada auto (-1 = no)
@@ -637,7 +637,7 @@ Item {
     function planearVuelcos() {
         vuelcoEn = [-1, -1, -1, -1, -1]; chocado = [false, false, false, false, false]
         chq = [null, null, null, null, null]; nChocados = 0; camChoque = -1; camChoqueK = 0
-        if (esRecta || (!forzarVuelco && Math.random() >= 0.7)) return
+        if (esRecta || (!forzarVuelco && Math.random() >= 0.6)) return
         let n = Math.random() < 0.15 ? 2 : 1
         let curvas = curvasDelCircuito()
         if (curvas.length === 0) return
@@ -691,14 +691,19 @@ Item {
         let k = curva(ss[i]), afuera = k >= 0 ? -1 : 1, a = 30 * Math.PI / 180
         let lx = q.tz, lz = -q.tx                       // izquierda
         let dx = Math.cos(a) * q.tx + Math.sin(a) * afuera * lx, dz = Math.cos(a) * q.tz + Math.sin(a) * afuera * lz
-        h[i] = { x: q.x, z: q.z, tx: dx, tz: dz, yaw: Math.atan2(dx, dz) * 180 / Math.PI, vel: Math.max(vel, velBase * 0.8), rueda: 0, roll: 0, y: 0, t: 0, quieto: false, lado: Math.random() < 0.5 ? 1 : -1 }
+        h[i] = { x: q.x, z: q.z, tx: dx, tz: dz, yaw: Math.atan2(dx, dz) * 180 / Math.PI, vel: Math.max(vel, velBase * 0.8), rueda: 0, roll: 0, pitch: 0, y: 0, t: 0, quieto: false, lado: Math.random() < 0.5 ? 1 : -1,
+                 tipo: Math.floor(Math.random() * 3) }
         chq = h
         sonarChoque(q)
         decir(unoDe(["¡" + nombreDe(enCarrera[i]) + " se pasó de largo y volcó!", "¡Se olvidó de frenar " + nombreDe(enCarrera[i]) + "! ¡Volcó en el pasto!"]), true)
         if (!camaraMeta && orden.length === 0) { camChoque = i; camChoqueT = 0; choqueVista = null; camChoqueK = 1; camSuave = null }
     }
-    // física del vuelco: desliza derecho; al salir de la pista (unos 0,35 s) empieza a dar vueltas
-    // (una y media, hasta quedar panza arriba), rebota y frena fuerte en el pasto
+    // física del vuelco. Tres maneras (se sortea), para que no sea siempre igual:
+    //  0) de costado: al salir de la pista da una vuelta y media sobre su largo y queda panza arriba
+    //  1) trompo: gira sobre sí mismo patinando en el asfalto, y en el pasto vuelca y queda de costado
+    //  2) campana: en el pasto clava la trompa y da una vuelta y media de punta (salta alto) y queda
+    //     panza arriba mirando para atrás
+    // c.y es la altura extra (rebotes y lo que sobresale según cómo quedó apoyado)
     function moverVolcados(dt) {
         if (nChocados === 0) return
         let h = chq.slice()
@@ -706,15 +711,31 @@ Item {
             let c = h[i]; if (!c || c.quieto) continue
             c = Object.assign({}, c)
             c.t += dt
-            let enPasto = c.t > 0.35
-            c.vel = Math.max(0, c.vel - (enPasto ? 520 : 160) * dt)
+            let enPasto = c.t > 0.35, rad = Math.PI / 180
+            c.vel = Math.max(0, c.vel - (enPasto ? (c.tipo === 2 ? 430 : 520) : 160) * dt)
             let d = c.vel * dt
             c.x += c.tx * d; c.z += c.tz * d
             c.rueda += d / radioRueda * 180 / Math.PI
-            if (enPasto && c.roll < 540) c.roll = Math.min(540, c.roll + d * 1.15 + 260 * dt)
-            c.y = c.roll < 540 ? 16 * Math.abs(Math.sin(c.roll * Math.PI / 180)) : 0
-            c.yaw += (enPasto ? c.lado * 40 * dt * Math.min(1, c.vel / velBase) : 0)
-            if (c.vel <= 0 && c.roll >= 540) c.quieto = true
+            let listo
+            if (c.tipo === 1) {
+                // trompo mientras patina (gira respecto de hacia dónde va), después de costado
+                if (c.t < 1.1) c.yaw += c.lado * 330 * dt * Math.min(1, c.vel / (velBase * 0.5) + 0.3)
+                if (c.t > 0.7 && c.roll < 450) c.roll = Math.min(450, c.roll + d * 1.0 + 230 * dt)
+                // de costado sobresale medio ancho: unos 5 más que de pie
+                c.y = (c.roll < 450 ? 15 * Math.abs(Math.sin(c.roll * rad)) : 0) + 5 * Math.abs(Math.sin(c.roll * rad))
+                listo = c.roll >= 450
+            } else if (c.tipo === 2) {
+                // de punta: el largo hace que salte mucho (medio largo menos la altura del pivote)
+                if (enPasto && c.pitch < 540) c.pitch = Math.min(540, c.pitch + d * 1.0 + 220 * dt)
+                c.y = 37 * Math.abs(Math.sin(c.pitch * rad)) + (c.pitch < 540 ? 10 * Math.abs(Math.sin(c.pitch * 2 * rad)) : 0)
+                listo = c.pitch >= 540
+            } else {
+                if (enPasto && c.roll < 540) c.roll = Math.min(540, c.roll + d * 1.15 + 260 * dt)
+                c.y = c.roll < 540 ? 16 * Math.abs(Math.sin(c.roll * rad)) : 0
+                c.yaw += (enPasto ? c.lado * 40 * dt * Math.min(1, c.vel / velBase) : 0)
+                listo = c.roll >= 540
+            }
+            if (c.vel <= 0 && listo) c.quieto = true
             h[i] = c
         }
         chq = h
@@ -1746,8 +1767,9 @@ Item {
                     // panza arriba queda apoyado en el techo
                     pivot: Qt.vector3d(0, 17, 0)
                     eulerRotation.z: lugar.c ? lugar.c.roll * lugar.c.lado : 0
+                    eulerRotation.x: lugar.c ? lugar.c.pitch : 0
                     // (Qt corre el modelo hacia abajo lo que mide el pivote: se compensa con los 17)
-                    y: 17 + (lugar.c ? lugar.c.y + Math.max(0, m.techo - 34) * (1 - Math.cos(lugar.c.roll * Math.PI / 180)) / 2 : 0)
+                    y: 17 + (lugar.c ? lugar.c.y + Math.max(0, m.techo - 34) * (1 - Math.cos((lugar.c.roll + lugar.c.pitch) * Math.PI / 180)) / 2 : 0)
                     // faros: fuertes de noche, medianos al atardecer, suaves de día (apagados si volcó)
                     faros: lugar.c ? 0 : [0.25, 0.6, 1, 0.35][r.cielo]
                     luzReal: r.calidad === 2          // alta: SpotLight (luz baja); media y baja: haces en el piso
