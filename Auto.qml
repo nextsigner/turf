@@ -143,7 +143,7 @@ Node {
     }
 
     // la llamarada: dos planos cruzados (acostado y parado) con la textura auto/llama.png, que
-    // apuntan hacia atrás desde el caño (atrás, abajo, a la derecha); brillan solos (sin luz)
+    // apuntan hacia atrás desde cada caño (atrás, abajo); brillan solos (sin luz)
     PrincipledMaterial {
         id: matLlama
         baseColorMap: Texture { source: Qt.resolvedUrl("auto/llama.png") }
@@ -153,18 +153,23 @@ Node {
         cullMode: Material.NoCulling
         depthDrawMode: Material.NeverDepthDraw
     }
-    Node {
-        visible: a.llama > 0.01
-        position: Qt.vector3d(-15, 8, -a.m.punta + 2)
-        // largo y ancho según el momento (con un poco de temblor)
-        // (ancho en x e y, largo en z: el plano queda a lo largo del auto)
-        scale: Qt.vector3d(0.12 + 0.05 * a.llama, 0.12 + 0.05 * a.llama, 0.09 + 0.135 * a.llama)
-        Node {
-            Model { source: "#Rectangle"; eulerRotation.x: -90; y: 0; z: -50; materials: [matLlama] }
-        }
-        Node {
-            eulerRotation.z: 90
-            Model { source: "#Rectangle"; eulerRotation.x: -90; z: -50; materials: [matLlama] }
+    // caños de escape de cada modelo (x: + izquierda, - derecha): auto1 a la izquierda, auto3 doble
+    readonly property var escapes: ({ "auto1": [15], "auto2": [-15], "auto3": [-15, 15], "auto4": [-15] })
+    Repeater3D {
+        model: a.escapes[a.modelo] || [-15]
+        delegate: Node {
+            required property var modelData
+            visible: a.llama > 0.01
+            position: Qt.vector3d(modelData, 8, -a.m.punta + 2)
+            // (ancho en x e y, largo en z: el plano queda a lo largo del auto)
+            scale: Qt.vector3d(0.12 + 0.05 * a.llama, 0.12 + 0.05 * a.llama, 0.09 + 0.135 * a.llama)
+            Node {
+                Model { source: "#Rectangle"; eulerRotation.x: -90; z: -50; materials: [matLlama] }
+            }
+            Node {
+                eulerRotation.z: 90
+                Model { source: "#Rectangle"; eulerRotation.x: -90; z: -50; materials: [matLlama] }
+            }
         }
     }
 }
