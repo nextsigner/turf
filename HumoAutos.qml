@@ -33,6 +33,17 @@ Node {
             billboard: true
         }
         Gravity3D { particles: [chispa]; magnitude: 600; direction: Qt.vector3d(0, -1, 0) }
+        // llamarada del escape al subir de marcha (brilla: suma luz)
+        SpriteParticle3D {
+            id: llama
+            sprite: Texture { source: Qt.resolvedUrl("suelo/polvo.png") }
+            maxAmount: 300
+            color: "#ff9a30"
+            colorVariation: Qt.vector4d(0.05, 0.2, 0.25, 0.1)
+            blendMode: SpriteParticle3D.Screen
+            fadeOutDuration: 90
+            billboard: true
+        }
         Repeater3D {
             model: h.carrera ? h.carrera.nAutos : 0
             delegate: Node {
@@ -42,6 +53,26 @@ Node {
                 // largada (gomas patinando): humo denso y largo, como estaba.
                 // curvas: menos denso y dura menos, para que no quede flotando muy atrás del auto
                 readonly property bool largada: h.carrera ? h.carrera.tCarrera < 1.5 : false
+                // llamarada: cada vez que el juego sube el contador de este auto (al subir de marcha)
+                readonly property int llamaradas: h.carrera ? h.carrera.llamaradas[index] : 0
+                onLlamaradasChanged: if (llamaradas > 0) escape.burst(16)
+                ParticleEmitter3D {
+                    id: escape
+                    system: sistema
+                    particle: llama
+                    emitRate: 0
+                    // el caño: atrás del todo, abajo y un poco a la derecha
+                    position: parent.q ? Qt.vector3d(parent.q.x - parent.q.tx * 57 - parent.q.tz * 15, 8, parent.q.z - parent.q.tz * 57 + parent.q.tx * 15) : Qt.vector3d(0, -100, 0)
+                    lifeSpan: 170
+                    lifeSpanVariation: 60
+                    particleScale: 3.2
+                    particleScaleVariation: 1.2
+                    particleEndScale: 1.2
+                    velocity: VectorDirection3D {
+                        direction: parent.q ? Qt.vector3d(-parent.q.tx * 240, 6, -parent.q.tz * 240) : Qt.vector3d(0, 0, 0)
+                        directionVariation: Qt.vector3d(40, 18, 40)
+                    }
+                }
                 // humo: atrás del auto, en las ruedas traseras
                 ParticleEmitter3D {
                     system: sistema      // explícito: creado por Repeater3D (o dentro de un Node) no encuentra solo su sistema
