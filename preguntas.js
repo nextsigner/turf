@@ -142,7 +142,19 @@ var banco = {
         ["¿En qué juego se construye todo con cubos?", "Minecraft", "Fortnite", "Among Us", "Fútbol"],
         ["¿Quién era el capitán de Argentina cuando ganó el Mundial 2022?", "Lionel Messi", "Ángel Di María", "Dibu Martínez", "Julián Álvarez"],
         ["¿Cuál es el animal más grande del mundo?", "La ballena azul", "El elefante", "La jirafa", "El tiburón"],
-        ["¿Qué animal salta y lleva a su cría en una bolsa?", "El canguro", "El conejo", "La rana", "El mono"]
+        ["¿Qué animal salta y lleva a su cría en una bolsa?", "El canguro", "El conejo", "La rana", "El mono"],
+        ["¿Qué youtuber tiene el canal con más suscriptores del mundo?", "MrBeast", "El Rubius", "Fede Vigevani", "PewDiePie"],
+        ["¿De qué país es el youtuber PewDiePie?", "Suecia", "Noruega", "Alemania", "Estados Unidos"],
+        ["¿De qué país es el youtuber JuegaGerman?", "Chile", "Argentina", "México", "España"],
+        ["¿Cómo se llama el grupo de Mikecrack, el Trollino y Timba Vk?", "Los Compas", "Los Pibes", "Los Gamers", "Los Amigos"],
+        ["¿En qué plataforma hace sus transmisiones en vivo Ibai?", "Twitch", "Netflix", "Spotify", "Disney+"],
+        ["¿De qué país es el youtuber AuronPlay?", "España", "Argentina", "México", "Chile"],
+        ["¿Con qué se tapa la cara Bizarrap?", "Gorra y anteojos de sol", "Una máscara", "Un casco", "Un sombrero de cowboy"],
+        ["¿De qué país es Bizarrap?", "Argentina", "Uruguay", "España", "México"],
+        ["¿En qué juego hay tripulantes y un impostor?", "Among Us", "Minecraft", "Fortnite", "Roblox"],
+        ["¿Cómo se llama el amigo pato de Pocoyó?", "Pato", "Elly", "Loula", "Pajarito"],
+        ["¿Qué animal es Loula, la amiga de Pocoyó?", "Una perrita", "Una gatita", "Una elefanta", "Una conejita"],
+        ["¿Qué animal es Elly, la amiga de Pocoyó?", "Una elefanta", "Una perrita", "Una jirafa", "Una vaca"]
     ],
     "Geografía": [
         ["¿Cuál es la capital de Australia?", "Canberra", "Sídney", "Melbourne", "Perth"],

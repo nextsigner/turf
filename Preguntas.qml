@@ -87,6 +87,7 @@ Item {
     property double vozLibreDesde: 0
     Component.onCompleted: {
         try { voz = Qt.createQmlObject('import QtTextToSpeech; TextToSpeech { }', r, "voz") } catch (e) { voz = null }
+        cargarUsadas()
     }
     function decir(t, urgente, clave) {
         if (!voz || (ajustes && !ajustes.voz)) return
@@ -186,19 +187,28 @@ Item {
         ultimaClavija = k
         if (estado === "ruleta") click()
     }
-    // un solo efecto para los clicks, como mucho uno cada 70 ms y nunca encima de otro:
-    // tener varios SoundEffect sonando a la vez y llamar a play() muy seguido puede
-    // cerrar la app en Android (se cerró a la 3ª girada)
-    property double ultimoClick: 0
-    function click() {
-        palitoGolpe.restart()
-        let ahora = Date.now()
-        if (ahora - ultimoClick < 70 || sonidoClick.playing) return
-        ultimoClick = ahora
-        sonidoClick.play()
+    // el palito se dobla en cada clavija (el "tac" ya viene dentro del sonido de giro)
+    function click() { palitoGolpe.restart() }
+    // Sonido de giro: un solo archivo por girada, con los clicks ya mezclados en su lugar
+    // (la ruleta gira siempre 5 vueltas justas en 4,5 s y para entre dos clavijas, así que los
+    // clicks caen siempre igual; ver herramientas/ruleta_sonidos.py). Antes eran efectos
+    // sueltos (SoundEffect) y en Android la app se cerraba después de varias giradas.
+    MediaPlayer {
+        id: sonidoGiro
+        source: Qt.resolvedUrl(r.temasActivos.length * r.clavijasPorTema === 15 ? "sonidos/ruleta_giro15.wav" : "sonidos/ruleta_giro12.wav")
+        audioOutput: AudioOutput { volume: 0.9 }
+        // la animación arranca cuando el sonido ya está sonando, así los clicks coinciden
+        onPlaybackStateChanged: if (playbackState === MediaPlayer.PlayingState) r.arrancarRuleta()
     }
-    SoundEffect { id: sonidoClick; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
-    SoundEffect { id: sonidoGiro; source: Qt.resolvedUrl("sonidos/ruleta_giro.wav"); volume: 0.8 }
+    // por si el sonido no arranca (o tarda): la ruleta gira igual
+    Timer { id: arranqueSinSonido; interval: 700; onTriggered: r.arrancarRuleta() }
+    function arrancarRuleta() {
+        arranqueSinSonido.stop()
+        if (estado !== "ruleta" || animRuleta.running || ruletaArrancada) return
+        ruletaArrancada = true
+        animRuleta.restart()
+    }
+    property bool ruletaArrancada: false
     function girar() {
         siguienteTimer.stop(); segSiguiente = -1
         limiteTimer.stop(); segLimite = 0; segRestan = -1
@@ -209,17 +219,28 @@ Item {
         let ts = temasActivos
         let k = Math.floor(Math.random() * ts.length)
         tema = ts[k]
-        let seg = 360 / ts.length
-        let local = (k + 0.5 + (Math.random() - 0.5) * 0.6) * seg
-        let actual = ((anguloRuleta % 360) + 360) % 360
-        let falta = ((360 - local - actual) % 360 + 360) % 360
-        animRuleta.to = anguloRuleta + 360 * 5 + falta
+        // para en el medio de dos clavijas del tema elegido, después de 5 vueltas justas: se
+        // acomoda antes el ángulo de salida (la ruleta no se ve durante la pregunta)
+        let cpt = clavijasPorTema
+        let local = (k * cpt + Math.floor(Math.random() * cpt) + 0.5) * pasoClavija
+        let fin = 360 * 1000 - local                  // positivo y con el mismo resto
+        animRuleta.from = fin - 360 * 5
+        animRuleta.to = fin
+        anguloRuleta = fin - 360 * 5
         ultimaClavija = Math.floor(anguloRuleta / pasoClavija)
+        ruletaArrancada = false
         estado = "ruleta"
-        animRuleta.restart()
         sonidoGiro.stop(); sonidoGiro.play()
+        arranqueSinSonido.restart()
         decir("Gira la ruleta", true)
     }
+    // preguntas ya hechas, por tema: quedan guardadas en el celular, así no se repiten aunque
+    // se salga al menú o se cierre la app, hasta que salieron todas las de ese tema
+    function archivoUsadas() { try { return unik.getPath(4) + "/turf_preguntas_usadas.json" } catch (e) { return "" } }
+    function cargarUsadas() {
+        try { if (unik.fileExist(archivoUsadas())) usadas = JSON.parse(unik.getFile(archivoUsadas())) || ({}) } catch (e) { usadas = ({}) }
+    }
+    function guardarUsadas() { try { unik.setFile(archivoUsadas(), JSON.stringify(usadas)) } catch (e) {} }
     function armarPregunta() {
         let q
         if (tema === "Matemática" || !Banco.banco[tema]) q = Banco.matematica()
@@ -232,6 +253,7 @@ Item {
             let i = libres[Math.floor(Math.random() * libres.length)]
             u.push(i)
             let us = Object.assign({}, usadas); us[tema] = u; usadas = us
+            guardarUsadas()
             q = lista[i]
         }
         segLimite = q.length > 5 ? q[5] : 0
@@ -518,7 +540,6 @@ Item {
             target: r; property: "anguloRuleta"
             duration: 4500; easing.type: Easing.OutCubic
             onFinished: {
-                sonidoGiro.stop()
                 if (r.estado !== "ruleta") return
                 r.decir(r.tema, true)
                 esperaTema.restart()

@@ -153,7 +153,7 @@ Geografía y Niños (fácil, para chicos de 7 a 9 años, con algunas de youtuber
 
 - Se anotan escribiendo **yo** en el grupo; solo juegan los anotados. Después se toca
   **🏁 Comenzar partida**.
-- Gira la ruleta (con sonido de giro y el "tac" del palito en cada clavija) y sale un tema. La voz lee la pregunta y las 4 respuestas, y el bot manda una
+- Gira la ruleta (5 vueltas, con sonido de giro y el "tac" del palito en cada clavija) y sale un tema. La voz lee la pregunta y las 4 respuestas, y el bot manda una
   encuesta con A, B, C, D y **Paso**.
 - **Matemática** tiene tiempo límite: 30 segundos para sumas, restas y cuadrados, 40 para
   multiplicar y dividir, y 45 para porcentajes. Se cuenta desde que la voz termina de leer;
@@ -166,7 +166,9 @@ Geografía y Niños (fácil, para chicos de 7 a 9 años, con algunas de youtuber
 - En la tele, debajo de cada respuesta aparecen las fotos de perfil de WhatsApp de los que la
   votaron, como en la encuesta (necesita wabot 1.3 en Runik; si no, o si alguien oculta su
   foto, se ve su inicial). En la tabla, la **✕** echa a un jugador.
-- Las preguntas están en `preguntas.js` (Matemática arma una cuenta nueva cada vez).
+- Las preguntas están en `preguntas.js` (Matemática arma una cuenta nueva cada vez). No se
+  repiten hasta que salieron todas las de ese tema (queda guardado en el celular, aunque se
+  cierre la app). Niños tiene 40, casi todas de youtubers.
 
 ## Ajustes
 
