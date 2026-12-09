@@ -186,20 +186,18 @@ Item {
         ultimaClavija = k
         if (estado === "ruleta") click()
     }
-    // varios efectos iguales que se turnan: a toda velocidad los clicks se pisan
-    property int turnoClick: 0
+    // un solo efecto para los clicks, como mucho uno cada 70 ms y nunca encima de otro:
+    // tener varios SoundEffect sonando a la vez y llamar a play() muy seguido puede
+    // cerrar la app en Android (se cerró a la 3ª girada)
+    property double ultimoClick: 0
     function click() {
-        let s = [click0, click1, click2, click3, click4, click5][turnoClick]
-        turnoClick = (turnoClick + 1) % 6
-        s.play()
         palitoGolpe.restart()
+        let ahora = Date.now()
+        if (ahora - ultimoClick < 70 || sonidoClick.playing) return
+        ultimoClick = ahora
+        sonidoClick.play()
     }
-    SoundEffect { id: click0; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
-    SoundEffect { id: click1; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
-    SoundEffect { id: click2; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
-    SoundEffect { id: click3; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
-    SoundEffect { id: click4; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
-    SoundEffect { id: click5; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
+    SoundEffect { id: sonidoClick; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
     SoundEffect { id: sonidoGiro; source: Qt.resolvedUrl("sonidos/ruleta_giro.wav"); volume: 0.8 }
     function girar() {
         siguienteTimer.stop(); segSiguiente = -1
