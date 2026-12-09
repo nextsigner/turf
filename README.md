@@ -153,7 +153,7 @@ Geografía (queda guardado en el celular).
 
 - Se anotan escribiendo **yo** en el grupo; solo juegan los anotados. Después se toca
   **🏁 Comenzar partida**.
-- Gira la ruleta y sale un tema. La voz lee la pregunta y las 4 respuestas, y el bot manda una
+- Gira la ruleta (con sonido de giro y el "tac" del palito en cada clavija) y sale un tema. La voz lee la pregunta y las 4 respuestas, y el bot manda una
   encuesta con A, B, C, D y **Paso**.
 - **Matemática** tiene tiempo límite: 30 segundos para sumas, restas y cuadrados, 40 para
   multiplicar y dividir, y 45 para porcentajes. Se cuenta desde que la voz termina de leer;

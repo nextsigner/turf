@@ -1,4 +1,5 @@
 import QtQuick
+import QtMultimedia
 import "preguntas.js" as Banco
 
 // Preguntas: juego de preguntas y respuestas por WhatsApp, para mirar en la tele.
@@ -174,6 +175,32 @@ Item {
         girar()
     }
     property real anguloRuleta: 0
+    // clavijas del borde de la ruleta: en cada división entre temas y en el medio (al menos 12
+    // en total, para que siempre se oigan los clicks); el palito señalero hace "tac" en cada una
+    readonly property int clavijasPorTema: Math.max(1, Math.ceil(12 / temasActivos.length))
+    readonly property real pasoClavija: 360 / (temasActivos.length * clavijasPorTema)
+    property int ultimaClavija: 0
+    onAnguloRuletaChanged: {
+        let k = Math.floor(anguloRuleta / pasoClavija)
+        if (k === ultimaClavija) return
+        ultimaClavija = k
+        if (estado === "ruleta") click()
+    }
+    // varios efectos iguales que se turnan: a toda velocidad los clicks se pisan
+    property int turnoClick: 0
+    function click() {
+        let s = [click0, click1, click2, click3, click4, click5][turnoClick]
+        turnoClick = (turnoClick + 1) % 6
+        s.play()
+        palitoGolpe.restart()
+    }
+    SoundEffect { id: click0; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
+    SoundEffect { id: click1; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
+    SoundEffect { id: click2; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
+    SoundEffect { id: click3; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
+    SoundEffect { id: click4; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
+    SoundEffect { id: click5; source: Qt.resolvedUrl("sonidos/ruleta_click.wav"); volume: 0.9 }
+    SoundEffect { id: sonidoGiro; source: Qt.resolvedUrl("sonidos/ruleta_giro.wav"); volume: 0.8 }
     function girar() {
         siguienteTimer.stop(); segSiguiente = -1
         limiteTimer.stop(); segLimite = 0; segRestan = -1
@@ -189,8 +216,10 @@ Item {
         let actual = ((anguloRuleta % 360) + 360) % 360
         let falta = ((360 - local - actual) % 360 + 360) % 360
         animRuleta.to = anguloRuleta + 360 * 5 + falta
+        ultimaClavija = Math.floor(anguloRuleta / pasoClavija)
         estado = "ruleta"
         animRuleta.restart()
+        sonidoGiro.stop(); sonidoGiro.play()
         decir("Gira la ruleta", true)
     }
     function armarPregunta() {
@@ -456,17 +485,32 @@ Item {
                         c.fillText(ts[i], R - R * 0.08, 0)
                         c.restore()
                     }
+                    // clavijas del borde
+                    let m = n * r.clavijasPorTema
+                    for (let j = 0; j < m; j++) {
+                        let a = -Math.PI / 2 + j * 2 * Math.PI / m
+                        c.beginPath()
+                        c.arc(R + 4 + Math.cos(a) * R * 0.93, R + 4 + Math.sin(a) * R * 0.93, Math.max(3, R * 0.03), 0, 2 * Math.PI)
+                        c.fillStyle = "white"; c.fill(); c.lineWidth = 2; c.strokeStyle = "black"; c.stroke()
+                    }
                     c.beginPath(); c.arc(R + 4, R + 4, R * 0.12, 0, 2 * Math.PI)
                     c.fillStyle = "black"; c.fill(); c.lineWidth = 4; c.strokeStyle = "white"; c.stroke()
                 }
             }
-            // flecha fija arriba
+            // palito señalero arriba: se dobla un poco con cada clavija que pasa
             Text {
+                id: palito
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.top; anchors.bottomMargin: -height * 0.45
                 text: "▼"; color: "white"; font.bold: true; font.pixelSize: ruleta.width * 0.12
                 style: Text.Outline; styleColor: "black"
+                transformOrigin: Item.Top
                 Accessible.ignored: true
+                SequentialAnimation {
+                    id: palitoGolpe
+                    NumberAnimation { target: palito; property: "rotation"; to: -22; duration: 25 }
+                    NumberAnimation { target: palito; property: "rotation"; to: 0; duration: 160; easing.type: Easing.OutBack }
+                }
             }
             Accessible.role: Accessible.Graphic
             Accessible.name: r.estado === "ruleta" ? "Ruleta girando" : "Ruleta de temas: " + r.temasActivos.join(", ")
@@ -476,6 +520,7 @@ Item {
             target: r; property: "anguloRuleta"
             duration: 4500; easing.type: Easing.OutCubic
             onFinished: {
+                sonidoGiro.stop()
                 if (r.estado !== "ruleta") return
                 r.decir(r.tema, true)
                 esperaTema.restart()
