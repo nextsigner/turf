@@ -149,9 +149,11 @@ var banco = {
 
 function azar(a, b) { return a + Math.floor(Math.random() * (b - a + 1)) }
 
-// cuenta nueva: [pregunta, correcta, incorrecta x3] (todo como texto)
+// cuenta nueva: [pregunta, correcta, incorrecta x3, segundos para contestar]
+// (tiempo según la cuenta: sumas, restas y cuadrados 30 s; multiplicar y dividir 40 s;
+// porcentajes 45 s; se cuenta desde que la voz termina de leer la pregunta)
 function matematica() {
-    let t = azar(0, 5), p = "", c = 0
+    let t = azar(0, 5), p = "", c = 0, seg = [30, 30, 40, 40, 45, 30][t]
     if (t === 0) { let a = azar(12, 89), b = azar(12, 89); p = "¿Cuánto es " + a + " más " + b + "?"; c = a + b }
     else if (t === 1) { let a = azar(40, 150), b = azar(11, a - 5); p = "¿Cuánto es " + a + " menos " + b + "?"; c = a - b }
     else if (t === 2) { let a = azar(3, 12), b = azar(6, 15); p = "¿Cuánto es " + a + " por " + b + "?"; c = a * b }
@@ -164,5 +166,5 @@ function matematica() {
         let x = c + saltos[azar(0, saltos.length - 1)]
         if (x >= 0 && x !== c && mal.indexOf(x) < 0) mal.push(x)
     }
-    return [p, String(c), String(mal[0]), String(mal[1]), String(mal[2])]
+    return [p, String(c), String(mal[0]), String(mal[1]), String(mal[2]), seg]
 }

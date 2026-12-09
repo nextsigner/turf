@@ -155,7 +155,10 @@ Geografía (queda guardado en el celular).
   **🏁 Comenzar partida**.
 - Gira la ruleta y sale un tema. La voz lee la pregunta y las 4 respuestas, y el bot manda una
   encuesta con A, B, C, D y **Paso**.
-- No hay tiempo para contestar: cuando votaron todos quedan **5 segundos** para cambiar el voto
+- **Matemática** tiene tiempo límite: 30 segundos para sumas, restas y cuadrados, 40 para
+  multiplicar y dividir, y 45 para porcentajes. Se cuenta desde que la voz termina de leer;
+  avisa a los 10 segundos y, al terminar, se cierra la votación (el que no votó, pasa).
+- En los otros temas no hay tiempo: cuando votaron todos quedan **5 segundos** para cambiar el voto
   (si alguien lo cambia, vuelve a 5). **⏹ Cerrar votación** cierra sin esperar.
 - Apuesta fija de **20 fichas**: el que acierta cobra **x3** (gana 40), aunque acierten varios;
   el que falla pierde las 20; **Paso** no gasta nada. Torneo igual que en las carreras: se

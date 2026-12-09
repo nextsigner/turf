@@ -5,7 +5,9 @@ import "preguntas.js" as Banco
 // - Se anotan escribiendo "yo" en el grupo (solo juegan los anotados).
 // - Una ruleta elige el tema (de los tildados en el menú) y sale una pregunta.
 // - La voz lee la pregunta y las respuestas; el bot manda una encuesta con A, B, C, D y "Paso".
-// - Sin tiempo para contestar: cuando votaron todos, quedan 5 segundos para cambiar el voto
+// - Matemática tiene tiempo límite (30 a 45 s según la cuenta, desde que la voz termina de leer);
+//   al terminar se cierra la votación y el que no votó queda como si hubiera pasado.
+// - Los otros temas no tienen tiempo: cuando votaron todos, quedan 5 segundos para cambiar el voto
 //   (si alguien lo cambia, vuelve a 5) y se muestra la respuesta.
 // - Apuesta fija: el que acierta cobra la apuesta x multiplicador (aunque acierten varios,
 //   cobran todos completo); el que falla la pierde; "Paso" no gasta fichas.
@@ -57,6 +59,8 @@ Item {
     property string aviso: ""
     property int segCierre: -1
     property int segSiguiente: -1
+    property int segLimite: 0                 // tiempo para contestar (0 = sin límite; solo Matemática)
+    property int segRestan: -1                // -1: todavía no empezó a contar
 
     readonly property var temasActivos: (temas && temas.length > 0) ? temas : Banco.temas
     readonly property var activos: enLinea.filter(n => fichasDe(n) > 0)
@@ -172,6 +176,7 @@ Item {
     property real anguloRuleta: 0
     function girar() {
         siguienteTimer.stop(); segSiguiente = -1
+        limiteTimer.stop(); segLimite = 0; segRestan = -1
         if (campeon !== "") { jugadores = ({}); campeon = ""; tabla = []; enLinea = enLinea.slice() }
         perdieron = []
         votos = ({}); resultados = ({}); encuestaId = ""; aviso = ""
@@ -202,6 +207,8 @@ Item {
             let us = Object.assign({}, usadas); us[tema] = u; usadas = us
             q = lista[i]
         }
+        segLimite = q.length > 5 ? q[5] : 0
+        segRestan = -1
         let resp = [q[1], q[2], q[3], q[4]]
         for (let i = resp.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); let t = resp[i]; resp[i] = resp[j]; resp[j] = t }
         pregunta = q[0]
@@ -211,10 +218,12 @@ Item {
         estado = "pregunta"
         let t = tema + ". " + pregunta
         for (let i = 0; i < 4; i++) t += " " + letras[i] + ": " + resp[i] + "."
+        if (segLimite > 0) { t += " Tienen " + segLimite + " segundos."; limiteTimer.restart() }
         decir(t)
     }
     function cerrar() {
         cierreTimer.stop(); segCierre = -1
+        limiteTimer.stop()
         if (estado !== "pregunta") return
         let j = Object.assign({}, jugadores), res = {}
         let ganaron = [], fallaron = []
@@ -254,6 +263,22 @@ Item {
             if (r.segCierre <= 0) r.cerrar()
         }
     }
+    // tiempo límite (Matemática): empieza cuando la voz terminó de leer y ya está la encuesta
+    Timer {
+        id: limiteTimer
+        interval: 1000; repeat: true
+        onTriggered: {
+            if (r.estado !== "pregunta" || r.segLimite <= 0) { stop(); return }
+            if (r.segRestan < 0) {
+                if (r.vozOcupada() || r.encuestaId === "") return
+                r.segRestan = r.segLimite
+                return
+            }
+            if (r.segRestan > 0) r.segRestan--
+            if (r.segRestan === 10) r.decir("Quedan 10 segundos")
+            if (r.segRestan <= 0) { r.decir("¡Tiempo!", true); r.cerrar() }
+        }
+    }
     Timer {
         id: siguienteTimer
         interval: 1000; repeat: true
@@ -285,7 +310,8 @@ Item {
                 text: {
                     if (r.estado === "anotando") return "❓ Preguntas · escriban yo en el grupo\n" + (r.enLinea.length ? r.enLinea.length + " anotados · tocá Comenzar partida" : "Todavía no se anotó nadie")
                     if (r.estado === "ruleta") return "Gira la ruleta…"
-                    if (r.estado === "pregunta") return r.votaronTodos ? "¡Votaron todos! Se cierra en " + Math.max(0, r.segCierre) + "…  Se puede cambiar el voto" : "Voten en la encuesta del grupo"
+                    if (r.estado === "pregunta") return r.votaronTodos ? "¡Votaron todos! Se cierra en " + Math.max(0, r.segCierre) + "…  Se puede cambiar el voto"
+                                                       : "Voten en la encuesta del grupo" + (r.segLimite > 0 ? (r.segRestan >= 0 ? " · quedan " + r.segRestan + " s" : " · " + r.segLimite + " s para contestar") : "")
                     if (r.estado === "respuesta") return "Respuesta: " + r.letras[r.correcta] + ") " + r.opciones[r.correcta]
                     return "\"" + r.campeon.toUpperCase() + "\" GANÓ"
                 }
@@ -466,12 +492,31 @@ Item {
                 id: colPregunta
                 width: parent.width
                 spacing: r.fs * 0.6
-                Rectangle {
-                    width: txTema.implicitWidth + r.fs * 1.4; height: txTema.implicitHeight + r.fs * 0.6
-                    radius: r.fs * 0.4
-                    color: Banco.colores[r.tema] || "#404040"; border.color: "white"; border.width: 2
-                    Text { id: txTema; anchors.centerIn: parent; text: r.tema; color: "white"; font.bold: true; font.pixelSize: r.fs * 1.2 }
-                    Accessible.role: Accessible.StaticText; Accessible.name: "Tema: " + r.tema
+                Row {
+                    spacing: r.fs * 0.6
+                    Rectangle {
+                        width: txTema.implicitWidth + r.fs * 1.4; height: txTema.implicitHeight + r.fs * 0.6
+                        radius: r.fs * 0.4
+                        color: Banco.colores[r.tema] || "#404040"; border.color: "white"; border.width: 2
+                        Text { id: txTema; anchors.centerIn: parent; text: r.tema; color: "white"; font.bold: true; font.pixelSize: r.fs * 1.2 }
+                        Accessible.role: Accessible.StaticText; Accessible.name: "Tema: " + r.tema
+                    }
+                    // reloj del tiempo límite (Matemática)
+                    Rectangle {
+                        visible: r.estado === "pregunta" && r.segLimite > 0
+                        width: txReloj.implicitWidth + r.fs * 1.4; height: txTema.implicitHeight + r.fs * 0.6
+                        radius: r.fs * 0.4
+                        color: "black"
+                        border.color: r.segRestan >= 0 && r.segRestan <= 10 ? "#ff6060" : "white"; border.width: 3
+                        Text {
+                            id: txReloj; anchors.centerIn: parent
+                            text: "⏱ " + (r.segRestan >= 0 ? r.segRestan : r.segLimite) + " s"
+                            color: r.segRestan >= 0 && r.segRestan <= 10 ? "#ff6060" : "white"
+                            font.bold: true; font.pixelSize: r.fs * 1.2
+                        }
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: r.segRestan >= 0 ? "Quedan " + r.segRestan + " segundos" : r.segLimite + " segundos para contestar"
+                    }
                 }
                 Text {
                     width: parent.width; wrapMode: Text.WordWrap
