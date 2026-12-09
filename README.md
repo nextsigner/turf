@@ -148,8 +148,8 @@ ganador se dicen en el momento.
 ## Preguntas
 
 Tercera opción del menú (**❓ Preguntas**), debajo de las carreras. En su submenú se tildan o
-destildan los temas que salen en la ruleta: Matemática, Cultura general, Música, Cine y
-Geografía (queda guardado en el celular).
+destildan los temas que salen en la ruleta: Matemática, Cultura general, Música, Cine,
+Geografía y Niños (fácil, para chicos de 7 a 9 años, con algunas de youtubers como Fede Vigevani) (queda guardado en el celular).
 
 - Se anotan escribiendo **yo** en el grupo; solo juegan los anotados. Después se toca
   **🏁 Comenzar partida**.

@@ -5,7 +5,7 @@
 // Matemática no está en el banco: se arma una cuenta nueva cada vez (matematica()).
 // Para sumar preguntas, agregar filas con el mismo formato.
 
-var temas = ["Matemática", "Cultura general", "Música", "Cine", "Geografía"]
+var temas = ["Matemática", "Cultura general", "Música", "Cine", "Geografía", "Niños"]
 
 // colores de la ruleta (oscuros, para que el texto blanco se lea bien)
 var colores = {
@@ -13,7 +13,8 @@ var colores = {
     "Cultura general": "#0050b0",
     "Música": "#6a1fa0",
     "Cine": "#9a5a00",
-    "Geografía": "#007a40"
+    "Geografía": "#007a40",
+    "Niños": "#a8006a"
 }
 
 var banco = {
@@ -112,6 +113,38 @@ var banco = {
         ["¿Qué actriz hizo de Rose en «Titanic»?", "Kate Winslet", "Nicole Kidman", "Julia Roberts", "Gwyneth Paltrow"],
         ["¿En qué película de terror aparece el payaso Pennywise?", "It (Eso)", "El conjuro", "Scream", "Annabelle"],
         ["¿Qué película de Disney tiene a una princesa con poderes de hielo?", "Frozen", "Enredados", "Moana", "Valiente"]
+    ],
+    "Niños": [
+        ["¿De qué país es el youtuber Fede Vigevani?", "Uruguay", "Argentina", "México", "España"],
+        ["¿Con qué youtuber famoso de Estados Unidos hizo videos Fede Vigevani?", "MrBeast", "El Rubius", "Ibai", "Luisito Comunica"],
+        ["¿Cómo se llama el show en vivo de Fede Vigevani?", "El Mundo de Fede", "La Casa de Fede", "Fede en Vivo", "Fede y sus Amigos"],
+        ["¿En qué ciudad vive Fede Vigevani?", "Ciudad de México", "Montevideo", "Buenos Aires", "Madrid"],
+        ["¿De qué país es el youtuber MrBeast?", "Estados Unidos", "Inglaterra", "Canadá", "Australia"],
+        ["¿De qué país es el youtuber El Rubius?", "España", "México", "Argentina", "Chile"],
+        ["¿En qué canal de YouTube está La Granja de Zenón?", "El Reino Infantil", "Pocoyó", "Plim Plim", "Discovery Kids"],
+        ["¿Qué animal es Bartolito?", "Un gallo", "Un pato", "Un perro", "Un caballo"],
+        ["¿Quiénes son Las Ratitas de YouTube?", "Dos hermanas", "Dos ratones de dibujito", "Una banda de rock", "Dos hermanos futbolistas"],
+        ["¿Qué es Plim Plim?", "Un payaso", "Un dinosaurio", "Un perro", "Un robot"],
+        ["¿En qué juego se construye todo con cubos?", "Minecraft", "Fortnite", "Among Us", "Fútbol"],
+        ["¿Cuántas patas tiene un perro?", "4", "2", "6", "8"],
+        ["¿Qué animal hace «muu»?", "La vaca", "La oveja", "El chancho", "El pato"],
+        ["¿De qué color es el cielo en un día de sol?", "Celeste", "Verde", "Rojo", "Violeta"],
+        ["¿Qué colores tiene la bandera argentina?", "Celeste y blanco", "Rojo y blanco", "Azul y amarillo", "Verde y blanco"],
+        ["¿Cuántos días tiene una semana?", "7", "5", "6", "10"],
+        ["¿Qué fruta es amarilla y alargada?", "La banana", "La frutilla", "La uva", "La sandía"],
+        ["¿Cuál es el animal más grande del mundo?", "La ballena azul", "El elefante", "La jirafa", "El tiburón"],
+        ["¿Qué animal tiene el cuello más largo?", "La jirafa", "El caballo", "El camello", "El avestruz"],
+        ["¿Cuántas estaciones tiene el año?", "4", "2", "3", "6"],
+        ["¿En qué estación del año hace más calor?", "En verano", "En invierno", "En otoño", "En primavera"],
+        ["¿Cómo se llama el planeta donde vivimos?", "La Tierra", "Marte", "Júpiter", "La Luna"],
+        ["¿Qué animal pone huevos?", "La gallina", "La vaca", "El perro", "El gato"],
+        ["¿Cuánto es 2 más 2?", "4", "3", "5", "6"],
+        ["¿Qué número viene después del 9?", "10", "8", "11", "19"],
+        ["¿Quién era el capitán de Argentina cuando ganó el Mundial 2022?", "Lionel Messi", "Ángel Di María", "Dibu Martínez", "Julián Álvarez"],
+        ["¿Qué animal salta y lleva a su cría en una bolsa?", "El canguro", "El conejo", "La rana", "El mono"],
+        ["¿De qué color es una frutilla madura?", "Roja", "Azul", "Negra", "Blanca"],
+        ["¿Qué usamos para ver cuando se corta la luz de noche?", "Una linterna", "Anteojos de sol", "Un paraguas", "Una pelota"],
+        ["¿Qué animal vive en el agua y tiene aletas?", "El pez", "El gato", "La gallina", "El caballo"]
     ],
     "Geografía": [
         ["¿Cuál es la capital de Australia?", "Canberra", "Sídney", "Melbourne", "Perth"],
