@@ -145,6 +145,26 @@ Los avisos de voz se ponen en fila: cada uno espera a que termine el anterior. S
 cambia su apuesta antes de que se lea, se lee solo la última. La cuenta, la largada y el
 ganador se dicen en el momento.
 
+## Preguntas
+
+Tercera opción del menú (**❓ Preguntas**), debajo de las carreras. En su submenú se tildan o
+destildan los temas que salen en la ruleta: Matemática, Cultura general, Música, Cine y
+Geografía (queda guardado en el celular).
+
+- Se anotan escribiendo **yo** en el grupo; solo juegan los anotados. Después se toca
+  **🏁 Comenzar partida**.
+- Gira la ruleta y sale un tema. La voz lee la pregunta y las 4 respuestas, y el bot manda una
+  encuesta con A, B, C, D y **Paso**.
+- No hay tiempo para contestar: cuando votaron todos quedan **5 segundos** para cambiar el voto
+  (si alguien lo cambia, vuelve a 5). **⏹ Cerrar votación** cierra sin esperar.
+- Apuesta fija de **20 fichas**: el que acierta cobra **x3** (gana 40), aunque acierten varios;
+  el que falla pierde las 20; **Paso** no gasta nada. Torneo igual que en las carreras: se
+  empieza con 100, con 0 se queda afuera y el primero que llega a 500 gana.
+- En la tele, debajo de cada respuesta aparecen las fotos de perfil de WhatsApp de los que la
+  votaron, como en la encuesta (necesita wabot 1.3 en Runik; si no, o si alguien oculta su
+  foto, se ve su inicial). En la tabla, la **✕** echa a un jugador.
+- Las preguntas están en `preguntas.js` (Matemática arma una cuenta nueva cada vez).
+
 ## Ajustes
 
 El **engranaje ⚙** de arriba a la derecha abre los ajustes, que quedan guardados en el celular:

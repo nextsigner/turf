@@ -1,7 +1,9 @@
 import QtQuick
+import "preguntas.js" as BancoPreguntas
 
 // Lanzador mínimo (solo QtQuick, para que nunca falle).
-// Al iniciar pregunta qué carrera jugar: caballos (CarreraCaballos.qml) o autos (CarreraAutos.qml).
+// Al iniciar pregunta qué jugar: caballos (CarreraCaballos.qml), autos (CarreraAutos.qml) o
+// preguntas (Preguntas.qml, con los temas tildados en su submenú).
 // Si la carga falla, Runik no se cierra: el error de QML se muestra acá y se puede copiar.
 // Las apuestas son por WhatsApp (WhatsApp.qml): vive acá, así el bot, el grupo y los nombres
 // siguen igual al cambiar de juego. Mientras falte vincular el bot, se muestra el QR.
@@ -12,9 +14,9 @@ Window {
     width: Qt.platform.os === 'android' ? Screen.width : 1280
     height: Qt.platform.os === 'android' ? Screen.height : 720
     color: "black"
-    title: juego === "autos" ? "Carrera de autos" : (juego === "caballos" ? "Carrera de caballos" : "Carreras")
+    title: juego === "autos" ? "Carrera de autos" : (juego === "caballos" ? "Carrera de caballos" : (juego === "preguntas" ? "Preguntas" : "Carreras"))
 
-    property string juego: ""            // "", "caballos" o "autos"
+    property string juego: ""            // "", "caballos", "autos" o "preguntas"
     property string errorCarga: ""
     property bool verLog: false
     property real fs: Math.max(12, Math.min(width, height) * 0.03)
@@ -33,15 +35,34 @@ Window {
         } catch (e) { return "(no hay registro de mensajes disponible)" }
     }
 
-    function archivo() { return juego === "autos" ? "CarreraAutos.qml" : "CarreraCaballos.qml" }
+    function archivo() { return juego === "autos" ? "CarreraAutos.qml" : (juego === "preguntas" ? "Preguntas.qml" : "CarreraCaballos.qml") }
 
-    function elegir(j) { verSubAutos = false; juego = j; cargar() }
+    function elegir(j) { verSubAutos = false; verSubPreguntas = false; juego = j; cargar() }
     // submenú de autos: pista y cielo (-1 = aleatorio en cada carrera); quedan elegidos hasta salir
     property bool verSubAutos: false
     property int pistaAutos: -1
     property int cieloAutos: -1
     property bool forzarVuelco: false
     property int cantidadAutos: 5       // submenú de autos: 3 a 10
+    // submenú de preguntas: temas tildados para la ruleta (quedan guardados en el celular)
+    property bool verSubPreguntas: false
+    property var temasPreguntas: BancoPreguntas.temas.slice()
+    function archivoTemas() { try { return unik.getPath(4) + "/turf_preguntas_temas.json" } catch (e) { return "" } }
+    function tildarTema(t) {
+        let l = temasPreguntas.slice(), i = l.indexOf(t)
+        if (i >= 0) l.splice(i, 1); else l.push(t)
+        // en el orden de la lista
+        temasPreguntas = BancoPreguntas.temas.filter(x => l.indexOf(x) >= 0)
+        try { unik.setFile(archivoTemas(), JSON.stringify(temasPreguntas)) } catch (e) {}
+    }
+    Component.onCompleted: {
+        try {
+            if (unik.fileExist(archivoTemas())) {
+                let l = JSON.parse(unik.getFile(archivoTemas()))
+                if (Array.isArray(l)) temasPreguntas = BancoPreguntas.temas.filter(x => l.indexOf(x) >= 0)
+            }
+        } catch (e) {}
+    }
     property int vueltasAutos: 2        // submenú de autos: 2 a 5 (Gálvez y óvalo)   // submenú de autos: que siempre vuelque alguno (Gálvez y óvalo)
 
     function cargar() {
@@ -63,6 +84,7 @@ Window {
             return
         }
         let props = { fs: Qt.binding(function() { return w.fs }), wa: wa, ajustes: ajustes }
+        if (juego === "preguntas") props.temas = temasPreguntas
         if (juego === "autos") { props.pistaFija = pistaAutos; props.cieloFijo = cieloAutos; props.forzarVuelco = forzarVuelco; props.nAutos = cantidadAutos; props.vueltasElegidas = vueltasAutos }
         let o = c.createObject(contenedor, props)
         if (!o) {
@@ -275,7 +297,7 @@ Window {
 
     // ---------- Menú: ¿qué carrera? ----------
     Rectangle {
-        visible: w.juego === "" && w.errorCarga === "" && !w.verSubAutos
+        visible: w.juego === "" && w.errorCarga === "" && !w.verSubAutos && !w.verSubPreguntas
         anchors.fill: parent
         color: "black"
         Column {
@@ -286,7 +308,7 @@ Window {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
-                text: "¿Qué carrera jugamos?"
+                text: "¿Qué jugamos?"
                 color: "white"; font.bold: true; font.pixelSize: w.fs * 1.8
                 Accessible.role: Accessible.Heading
                 Accessible.name: text
@@ -302,6 +324,7 @@ Window {
             }
             Opcion { texto: "🐎  Carrera de caballos"; detalle: "Pista recta de 1700 m"; onClick: w.elegir("caballos") }
             Opcion { texto: "🏎  Carrera de autos"; detalle: "3 circuitos: Gálvez, óvalo y recta · día, atardecer, noche o nublado"; onClick: w.verSubAutos = true }
+            Opcion { texto: "❓  Preguntas"; detalle: "Ruleta de temas · se responde con encuestas de WhatsApp"; onClick: w.verSubPreguntas = true }
             Opcion { texto: "Salir"; onClick: Qt.quit() }
         }
     }
@@ -395,6 +418,88 @@ Window {
                 }
                 Opcion { texto: "▶  Jugar"; onClick: w.elegir("autos") }
                 Opcion { texto: "Volver"; onClick: w.verSubAutos = false }
+            }
+        }
+    }
+
+    // ---------- Submenú de preguntas: tildar o destildar los temas de la ruleta ----------
+    Rectangle {
+        visible: w.juego === "" && w.errorCarga === "" && w.verSubPreguntas
+        anchors.fill: parent
+        color: "black"
+        Flickable {
+            anchors.fill: parent
+            anchors.topMargin: contenedor.SafeArea.margins.top + w.fs
+            anchors.bottomMargin: contenedor.SafeArea.margins.bottom + w.fs
+            contentWidth: width; contentHeight: colPreg.implicitHeight; clip: true
+            Column {
+                id: colPreg
+                x: (parent.width - width) / 2
+                width: Math.min(w.width - w.fs * 2, w.fs * 30)
+                spacing: w.fs * 0.8
+                Text {
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: "❓  Preguntas"
+                    color: "white"; font.bold: true; font.pixelSize: w.fs * 1.8
+                    Accessible.role: Accessible.Heading; Accessible.name: "Preguntas"
+                }
+                Text {
+                    width: parent.width; wrapMode: Text.WordWrap
+                    text: "Temas que salen en la ruleta"
+                    color: "#ffd040"; font.bold: true; font.pixelSize: w.fs * 1.3
+                    Accessible.role: Accessible.Heading; Accessible.name: text
+                }
+                Repeater {
+                    model: BancoPreguntas.temas
+                    delegate: Rectangle {
+                        required property string modelData
+                        readonly property bool tildado: w.temasPreguntas.indexOf(modelData) >= 0
+                        width: colPreg.width
+                        height: w.fs * 3
+                        color: "black"; border.color: "white"; border.width: 2; radius: w.fs * 0.4
+                        Row {
+                            anchors.left: parent.left; anchors.leftMargin: w.fs * 0.6
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: w.fs * 0.6
+                            Rectangle {
+                                width: w.fs * 1.8; height: width
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: "black"; border.color: tildado ? "#ffd040" : "white"; border.width: 3; radius: w.fs * 0.25
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "✔"; visible: tildado
+                                    color: "#ffd040"; font.bold: true; font.pixelSize: w.fs * 1.4
+                                }
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: modelData; color: tildado ? "#ffd040" : "white"
+                                font.bold: true; font.pixelSize: w.fs * 1.3
+                            }
+                        }
+                        MouseArea { anchors.fill: parent; onClicked: w.tildarTema(modelData) }
+                        Accessible.role: Accessible.CheckBox
+                        Accessible.name: modelData
+                        Accessible.checkable: true
+                        Accessible.checked: tildado
+                        Accessible.onPressAction: w.tildarTema(modelData)
+                        Accessible.onToggleAction: w.tildarTema(modelData)
+                    }
+                }
+                Text {
+                    visible: w.temasPreguntas.length === 0
+                    width: parent.width; wrapMode: Text.WordWrap
+                    text: "Tildá al menos un tema para jugar"
+                    color: "#ff8060"; font.bold: true; font.pixelSize: w.fs
+                    Accessible.role: Accessible.StaticText; Accessible.name: text
+                }
+                Opcion {
+                    texto: "▶  Jugar"
+                    opacity: w.temasPreguntas.length > 0 ? 1 : 0.35
+                    onClick: if (w.temasPreguntas.length > 0) w.elegir("preguntas")
+                }
+                Opcion { texto: "Volver"; onClick: w.verSubPreguntas = false }
             }
         }
     }

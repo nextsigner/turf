@@ -179,6 +179,12 @@ Item {
         let q = Object.assign({}, quien); q[de] = n; quien = q
         return n
     }
+    // foto de perfil de un jugador (por su nombre en el juego), servida por wabot 1.3 (/foto);
+    // con un wabot más viejo, o si la persona la oculta, la imagen no carga
+    function fotoUrl(nombre) {
+        for (const de in quien) if (quien[de] === nombre) return base + "/foto?de=" + encodeURIComponent(de)
+        return ""
+    }
     function elegirGrupo(id) {
         grupo = id
         nombreGrupo = ""
