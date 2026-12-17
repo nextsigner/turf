@@ -1,5 +1,4 @@
 import QtQuick
-import QtMultimedia
 import "preguntas.js" as Banco
 
 // Preguntas: juego de preguntas y respuestas por WhatsApp, para mirar en la tele.
@@ -193,12 +192,17 @@ Item {
     // (la ruleta gira siempre 5 vueltas justas en 4,5 s y para entre dos clavijas, así que los
     // clicks caen siempre igual; ver herramientas/ruleta_sonidos.py). Antes eran efectos
     // sueltos (SoundEffect) y en Android la app se cerraba después de varias giradas.
-    MediaPlayer {
-        id: sonidoGiro
-        source: Qt.resolvedUrl(r.temasActivos.length * r.clavijasPorTema === 15 ? "sonidos/ruleta_giro15.wav" : "sonidos/ruleta_giro12.wav")
-        audioOutput: AudioOutput { volume: 0.9 }
+    property var fluid: null                    // Fluid.qml: con Ajustes › Sonido › Fluid
+    readonly property bool giro15: temasActivos.length * clavijasPorTema === 15
+    Loader { id: giroAnterior; source: Qt.resolvedUrl("SonidoGiroAnterior.qml"); active: !r.ajustes || r.ajustes.sonido === 1 || (r.ajustes.sonido === 0 && !(r.fluid && r.fluid.listo)) }
+    Binding { target: giroAnterior.item; when: giroAnterior.item !== null; property: "giro15"; value: r.giro15 }
+    Connections { target: giroAnterior.item; function onEmpezo() { r.arrancarRuleta() } }
+    Component.onDestruction: if (fluid) fluid.callar()
+    function sonarGiro() {
         // la animación arranca cuando el sonido ya está sonando, así los clicks coinciden
-        onPlaybackStateChanged: if (playbackState === MediaPlayer.PlayingState) r.arrancarRuleta()
+        if (giroAnterior.item) { giroAnterior.item.sonar(); arranqueSinSonido.restart(); return }
+        if (ajustes && ajustes.sonido === 0 && fluid) { fluid.volumen(12, 1); fluid.golpe(12, 14, giro15 ? 70 : 69, 0.9) }
+        arrancarRuleta()
     }
     // por si el sonido no arranca (o tarda): la ruleta gira igual
     Timer { id: arranqueSinSonido; interval: 700; onTriggered: r.arrancarRuleta() }
@@ -230,8 +234,7 @@ Item {
         ultimaClavija = Math.floor(anguloRuleta / pasoClavija)
         ruletaArrancada = false
         estado = "ruleta"
-        sonidoGiro.stop(); sonidoGiro.play()
-        arranqueSinSonido.restart()
+        sonarGiro()
         decir("Gira la ruleta", true)
     }
     // preguntas ya hechas, por tema: quedan guardadas en el celular, así no se repiten aunque

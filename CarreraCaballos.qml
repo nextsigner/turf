@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick3D
-import QtMultimedia
 
 // Carrera de caballos: de 10 caballos, en cada carrera corren 5 elegidos al azar y en
 // carriles mezclados. Pista recta con largada (z = 0) y llegada (z = largo).
@@ -134,105 +133,41 @@ Item {
     readonly property bool musicaOn: ajustes ? ajustes.musica : true
     readonly property var canciones: ["musica/galope.ogg", "musica/cabalgata.ogg", "musica/persecucion.ogg", "musica/fanfarria.ogg"]
     property int cancion: 0
+    property alias camaraEscena: camara         // para el volumen y el lado de cada sonido
 
     function carril(i) { return -105 + 52.5 * i }   // el 1 es el más cercano a la cámara
 
-    // ---------- Música de fondo: 4 temas originales, uno distinto en cada carrera ----------
-    // (ver herramientas/musica_galope.py y herramientas/canciones.py)
-    MediaPlayer {
-        id: musica
-        source: Qt.resolvedUrl(r.canciones[r.cancion])
-        loops: MediaPlayer.Infinite
-        audioOutput: AudioOutput {
-            id: salida
-            volume: !r.musicaOn ? 0 : (r.musicaBaja ? 0.08 : ((r.estado === "carrera" || r.estado === "cuenta") ? 0.7 : 0.3))
-        }
-        Component.onCompleted: { r.elegirSalida(); play() }
+    // ---------- Sonido (Ajustes › Sonido): 0 FluidSynth, 1 el anterior, 2 ninguno ----------
+    // Solo se carga el elegido, así el otro no gasta nada. Con FluidSynth descargándose, o si
+    // falla, suena el anterior.
+    property var fluid: null                    // Fluid.qml (lo pasa main.qml)
+    property bool fluidFallo: false
+    readonly property int modoSonido: !ajustes ? 1 : (ajustes.sonido === 2 ? 2 : (ajustes.sonido === 0 && fluid && fluid.listo && !fluidFallo ? 0 : 1))
+    readonly property var son: cargadorSonido.item
+    property bool sonidoPedido: false
+    onModoSonidoChanged: if (sonidoPedido) cargarSonido()
+    function cargarSonido() {
+        sonidoPedido = true
+        if (modoSonido === 2) cargadorSonido.source = ""
+        else if (modoSonido === 0) cargadorSonido.setSource(Qt.resolvedUrl("SonidoCaballosFluid.qml"), { r: r, fx: fluid })
+        else cargadorSonido.setSource(Qt.resolvedUrl("SonidoCaballosAnterior.qml"), { r: r })
     }
-    // Salida de audio: si hay un dispositivo Bluetooth (o auriculares) se usa ese.
-    // Qt fija la salida al crear el AudioOutput y no sigue sola los cambios de Android,
-    // así que se vuelve a elegir cada vez que cambia la lista de dispositivos.
-    MediaDevices {
-        id: dispositivos
-        onAudioOutputsChanged: r.elegirSalida()
-        onDefaultAudioOutputChanged: r.elegirSalida()
+    Loader {
+        id: cargadorSonido
+        onStatusChanged: if (status === Loader.Error && r.modoSonido === 0) Qt.callLater(function() { r.fluidFallo = true })
     }
-    property string nombreSalida: ""
-    function elegirSalida() {
-        let outs = dispositivos.audioOutputs
-        let elegido = null
-        // 1º pantalla externa (Smart Connect, HDMI, transmisión), 2º Bluetooth, 3º USB. Si no hay
-        // ninguna, la salida por defecto del sistema: así Android la manda solo a la pantalla
-        // inalámbrica cuando está conectada (antes se elegía a mano otra salida y eso lo forzaba
-        // al parlante del celular)
-        const prefer = [/hdmi|display|pantalla|cast|remote|submix|wireless|miracast|smart.?connect|\btv\b|televis/i,
-                        /bluetooth|a2dp|\bbt\b|buds|airpods|headset|auricular|headphone/i, /usb/i]
-        for (const re of prefer) {
-            for (let i = 0; i < outs.length && !elegido; i++)
-                if (re.test(outs[i].description) || re.test(String(outs[i].id))) elegido = outs[i]
-            if (elegido) break
-        }
-        if (!elegido) elegido = dispositivos.defaultAudioOutput
-        let antes = nombreSalida
-        if (r.ajustes && r.ajustes.salidaAudio === 0) {
-            // automática: no se toca la salida (Android la elige: tele con Smart Connect, Bluetooth…)
-            nombreSalida = "automática (sistema)"
-            console.warn("[turf] audio por:", nombreSalida, "| disponibles:", outs.map(o => o.description).join(", "))
-            return
-        }
-        salida.device = elegido
-        nombreSalida = elegido.description
-        console.warn("[turf] audio por:", nombreSalida, "| disponibles:", outs.map(o => o.description).join(", "))
-        if (antes !== "" && antes !== nombreSalida && musica.playbackState === MediaPlayer.PlayingState) {
-            musica.pause(); musica.play()     // reabrir la salida en el dispositivo nuevo
-        }
-    }
-
-    // ---------- Gateras: golpe metálico y campana al abrirse (sonidos/gatera.wav) ----------
-    MediaPlayer {
-        id: sonidoGatera
-        source: Qt.resolvedUrl("sonidos/gatera.wav")
-        audioOutput: AudioOutput { device: salida.device; volume: 1.0 }
-    }
+    Component.onDestruction: if (fluid) fluid.callar()
+    readonly property real volMusica: !musicaOn ? 0 : (musicaBaja ? 0.08 : ((estado === "carrera" || estado === "cuenta") ? 0.7 : 0.3))
+    // ---------- Gateras ----------
     // puertas de las gateras: 0 cerradas, 1 abiertas (se abren al largar)
     property real puertas: (estado === "carrera" || estado === "fin") ? 1 : 0
     Behavior on puertas { NumberAnimation { duration: 280; easing.type: Easing.OutQuad } }
 
-    // ---------- Galope de cada caballo (ver herramientas/caballos_sonidos.py) ----------
-    // Un loop de galope por caballo, acelerado o frenado según su velocidad (así los cascos van al
-    // ritmo del tranco) y más fuerte cuanto más cerca de la cámara.
-    Instantiator {
-        id: galopes
-        model: 5
-        delegate: MediaPlayer {
-            id: gp
-            required property int index
-            readonly property real vel: r.vs[index] * (r.estado === "carrera" ? r.kVel : 1)
-            readonly property bool anda: (r.estado === "carrera" || r.estado === "fin") && vel > 15
-            source: Qt.resolvedUrl("sonidos/galope.wav")
-            loops: MediaPlayer.Infinite
-            pitchCompensation: false
-            playbackRate: Math.round(Math.max(0.3, Math.min(2.2, vel / r.velBase)) * 20) / 20
-            onAndaChanged: { if (anda) { play(); if (duration > 0) position = Math.floor(Math.random() * duration) } else stop() }
-            audioOutput: AudioOutput {
-                device: salida.device
-                volume: {
-                    let d = Math.hypot(r.carril(gp.index) - camara.position.x, r.zs[gp.index] - camara.position.z)
-                    return (0.12 + 0.55 * Math.max(0, Math.min(1, 1 - d / 900))) * Math.min(1, gp.vel / 80)
-                }
-            }
-        }
-    }
     // ---------- En la gatera (apuestas abiertas): de vez en cuando uno relincha y se para en dos patas ----------
     property var parados: [0, 0, 0, 0, 0]
     property real tPataleo: 0
     property int relinchando: -1
     property real tRelincho: 0
-    MediaPlayer {
-        id: relincho
-        property real vol: 0.8
-        audioOutput: AudioOutput { device: salida.device; volume: relincho.vol }
-    }
     Timer {
         id: proxRelincho
         running: r.estado === "eligiendo" && r.relinchando < 0
@@ -241,10 +176,9 @@ Item {
         onTriggered: {
             let i = Math.floor(Math.random() * 5)
             r.relinchando = i; r.tRelincho = 0
-            relincho.source = Qt.resolvedUrl("sonidos/relincho" + (1 + Math.floor(Math.random() * 4)) + ".wav")   // (del video que pasó Ricardo)
             let d = Math.hypot(r.carril(i) - camara.position.x, r.zs[i] - camara.position.z)
-            relincho.vol = 0.35 + 0.55 * Math.max(0, Math.min(1, 1 - d / 900))
-            relincho.stop(); relincho.play()
+            // (4 relinchos, del video que pasó Ricardo)
+            if (r.son) r.son.relincho(i, 1 + Math.floor(Math.random() * 4), 0.35 + 0.55 * Math.max(0, Math.min(1, 1 - d / 900)))
         }
     }
     // se para (0,45 s), se queda pataleando (0,9 s) y baja (0,55 s)
@@ -271,17 +205,13 @@ Item {
     // Al disparar, la música baja casi a cero 1,5 s para que el tiro se oiga bien fuerte.
     property bool musicaBaja: false
     Timer { id: subirMusica; interval: 1500; onTriggered: r.musicaBaja = false }
-    MediaPlayer {
-        id: disparo
-        source: Qt.resolvedUrl("sonidos/disparo.wav")
-        audioOutput: AudioOutput { device: salida.device; volume: 1.0 }
-    }
 
     // ---------- Voz (si Runik tiene Qt Text to Speech) ----------
     property var voz: null
     Component.onCompleted: {
         try { voz = Qt.createQmlObject('import QtTextToSpeech; TextToSpeech { }', r, "voz") } catch (e) { voz = null }
         sortear()
+        cargarSonido()
     }
 
     // todos los jugadores del torneo (los que apostaron alguna vez y los conectados), con sus fichas
@@ -490,7 +420,7 @@ Item {
         numeroCarrera++
         sortear()
         cancion = (cancion + 1) % canciones.length
-        musica.play()
+        if (son) son.nuevaMusica()
         zs = [-50, -50, -50, -50, -50]
         vs = [0, 0, 0, 0, 0]
         orden = []
@@ -550,7 +480,7 @@ Item {
         onTriggered: {
             r.cuenta--
             if (r.cuenta > 0) { r.decir(String(r.cuenta), true) }
-            else { stop(); r.musicaBaja = true; subirMusica.restart(); disparo.stop(); disparo.play(); sonidoGatera.stop(); sonidoGatera.play(); r.estado = "carrera"; r.decir("¡Largaron!", true) }
+            else { stop(); r.musicaBaja = true; subirMusica.restart(); if (r.son) r.son.largada(); r.estado = "carrera"; r.decir("¡Largaron!", true) }
         }
     }
 

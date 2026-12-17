@@ -84,7 +84,7 @@ Window {
             errorCarga = archivo() + " no quedó lista (estado " + c.status + ")"
             return
         }
-        let props = { fs: Qt.binding(function() { return w.fs }), wa: wa, ajustes: ajustes }
+        let props = { fs: Qt.binding(function() { return w.fs }), wa: wa, ajustes: ajustes, fluid: fluid }
         if (juego === "preguntas") props.temas = temasPreguntas
         if (juego === "autos") { props.pistaFija = pistaAutos; props.cieloFijo = cieloAutos; props.forzarVuelco = forzarVuelco; props.nAutos = cantidadAutos; props.vueltasElegidas = vueltasAutos }
         let o = c.createObject(contenedor, props)
@@ -109,6 +109,8 @@ Window {
     }
 
     WhatsApp { id: wa }
+    // sonido con FluidSynth (solo se carga si está elegido en Ajustes › Sonido)
+    Fluid { id: fluid; usar: ajustes.cargados && ajustes.sonido === 0 }
     // al cerrar turf, la pantalla vuelve a su frecuencia normal para las otras apps de Runik
     Component.onDestruction: { try { if (typeof dispositivo !== "undefined" && dispositivo.limitarFps) dispositivo.limitarFps(0) } catch (e) {} }
 
@@ -124,6 +126,7 @@ Window {
         property int salidaAudio: 0
         readonly property var escalasRes: [0.25, 0.5, 0.75, 1.0]
         property string resDibujo: ""    // a cuánto se está dibujando (lo pone el juego; se ve junto a los FPS)
+        property int sonido: 0           // 0 FluidSynth (Fluid.qml), 1 el anterior (un reproductor por sonido), 2 ninguno
         property bool sombras: true
         property bool particulas: true
         property bool musica: true
@@ -139,6 +142,7 @@ Window {
                     if (d.calidad !== undefined) calidad = d.calidad
                     if (d.resolucion !== undefined) resolucion = d.resolucion
                     if (d.salidaAudio !== undefined) salidaAudio = d.salidaAudio
+                    if (d.sonido !== undefined) sonido = d.sonido
                     if (d.sombras !== undefined) sombras = d.sombras
                     if (d.particulas !== undefined) particulas = d.particulas
                     if (d.musica !== undefined) musica = d.musica
@@ -152,11 +156,12 @@ Window {
         }
         function guardar() {
             if (!cargados) return
-            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, resolucion: resolucion, salidaAudio: salidaAudio, sombras: sombras, particulas: particulas, musica: musica, voz: voz, fps: fps, limite60: limite60 })) } catch (e) {}
+            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, resolucion: resolucion, salidaAudio: salidaAudio, sonido: sonido, sombras: sombras, particulas: particulas, musica: musica, voz: voz, fps: fps, limite60: limite60 })) } catch (e) {}
         }
         onCalidadChanged: guardar()
         onResolucionChanged: guardar()
         onSalidaAudioChanged: guardar()
+        onSonidoChanged: guardar()
         onSombrasChanged: guardar()
         onParticulasChanged: guardar()
         onMusicaChanged: guardar()
@@ -219,6 +224,7 @@ Window {
             id: txFps
             anchors.centerIn: parent
             text: cuadroFps.fps + " FPS  ·  mín " + cuadroFps.minimo + (ajustes.resDibujo !== "" ? "  ·  " + ajustes.resDibujo : "")
+                  + "  ·  " + (ajustes.sonido === 2 ? "Sin sonido" : (ajustes.sonido === 0 && fluid.listo ? "Fluid" : "Anterior"))
             color: "white"; font.bold: true; font.pixelSize: w.fs * 1.1
         }
         FrameAnimation {
@@ -277,6 +283,20 @@ Window {
                         onElegir: (i) => ajustes.resolucion = i
                     }
                     FilaAjuste {
+                        titulo: "Sonido"
+                        opciones: ["Fluid", "Anterior", "No"]
+                        elegida: ajustes.sonido
+                        onElegir: (i) => ajustes.sonido = i
+                    }
+                    Text {
+                        visible: ajustes.sonido === 0 && text !== ""
+                        width: parent.width; wrapMode: Text.WordWrap
+                        text: fluid.estado
+                        color: fluid.listo ? "#80ff80" : "#ffd040"; font.bold: true; font.pixelSize: w.fs
+                        Accessible.role: Accessible.StaticText; Accessible.name: text
+                    }
+                    FilaAjuste {
+                        visible: ajustes.sonido === 1       // (con Fluid la elige siempre Android)
                         titulo: "Salida de audio"
                         opciones: ["Automática", "Elegida por el juego"]
                         elegida: ajustes.salidaAudio
@@ -290,7 +310,7 @@ Window {
                     FilaAjuste { titulo: "Mostrar FPS"; opciones: ["Sí", "No"]; elegida: ajustes.fps ? 0 : 1; onElegir: (i) => ajustes.fps = (i === 0) }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: "Calidad: alta con suavizado de bordes fuerte y sombras finas; media, intermedia; baja, sin suavizado, sombras simples y sin árboles del fondo. Resolución: cuántos píxeles de la pantalla se dibujan en 3D (100 % = la resolución real, más nítido pero más pesado; en el celular conviene 50 %, en la tele 75 o 100 %). Con Mostrar FPS se ve la resolución a la que dibuja."
+                        text: "Calidad: alta con suavizado de bordes fuerte y sombras finas; media, intermedia; baja, sin suavizado, sombras simples y sin árboles del fondo. Resolución: cuántos píxeles de la pantalla se dibujan en 3D (100 % = la resolución real, más nítido pero más pesado; en el celular conviene 50 %, en la tele 75 o 100 %). Sonido: Fluid mezcla todo en una sola salida (más liviano); Anterior usa un reproductor por sonido; No apaga los efectos y la música (la voz va aparte). Con Mostrar FPS se ve la resolución a la que dibuja y el sonido que está usando."
                         color: "#c0c0c0"; font.bold: true; font.pixelSize: w.fs * 0.7
                     }
                     Opcion { texto: "Cerrar"; onClick: w.verAjustes = false }

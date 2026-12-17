@@ -1,7 +1,6 @@
 import QtQuick
 import QtQml
 import QtQuick3D
-import QtMultimedia
 import "circuito.js" as Circuitos
 import "cortes.js" as Cortes
 
@@ -433,124 +432,41 @@ Item {
         camX = v.x; camY = v.y; camZ = v.z; camYaw = v.yaw; camPitch = v.pitch
     }
 
-    // ---------- Música de fondo: 4 temas originales, uno distinto en cada carrera ----------
-    // (ver herramientas/musica_galope.py y herramientas/canciones.py)
-    MediaPlayer {
-        id: musica
-        source: Qt.resolvedUrl(r.canciones[r.cancion])
-        loops: MediaPlayer.Infinite
-        audioOutput: AudioOutput {
-            id: salida
-            volume: !r.musicaOn ? 0 : (r.musicaBaja ? 0.08 : ((r.estado === "carrera" || r.estado === "cuenta") ? 0.7 : 0.3))
-        }
-        Component.onCompleted: { r.elegirSalida(); play() }
+    // ---------- Sonido (Ajustes › Sonido): 0 FluidSynth, 1 el anterior, 2 ninguno ----------
+    // Solo se carga el elegido, así el otro no gasta nada. Con FluidSynth descargándose, o si
+    // falla, suena el anterior.
+    property var fluid: null                    // Fluid.qml (lo pasa main.qml)
+    property bool fluidFallo: false
+    readonly property int modoSonido: !ajustes ? 1 : (ajustes.sonido === 2 ? 2 : (ajustes.sonido === 0 && fluid && fluid.listo && !fluidFallo ? 0 : 1))
+    readonly property var son: cargadorSonido.item
+    property bool sonidoPedido: false
+    onModoSonidoChanged: if (sonidoPedido) cargarSonido()
+    function cargarSonido() {
+        sonidoPedido = true
+        if (modoSonido === 2) cargadorSonido.source = ""
+        else if (modoSonido === 0) cargadorSonido.setSource(Qt.resolvedUrl("SonidoAutosFluid.qml"), { r: r, fx: fluid })
+        else cargadorSonido.setSource(Qt.resolvedUrl("SonidoAutosAnterior.qml"), { r: r })
     }
-    // Salida de audio: si hay un dispositivo Bluetooth (o auriculares) se usa ese.
-    // Qt fija la salida al crear el AudioOutput y no sigue sola los cambios de Android,
-    // así que se vuelve a elegir cada vez que cambia la lista de dispositivos.
-    MediaDevices {
-        id: dispositivos
-        onAudioOutputsChanged: r.elegirSalida()
-        onDefaultAudioOutputChanged: r.elegirSalida()
+    Loader {
+        id: cargadorSonido
+        onStatusChanged: if (status === Loader.Error && r.modoSonido === 0) Qt.callLater(function() { r.fluidFallo = true })
     }
-    property string nombreSalida: ""
-    function elegirSalida() {
-        let outs = dispositivos.audioOutputs
-        let elegido = null
-        // 1º pantalla externa (Smart Connect, HDMI, transmisión), 2º Bluetooth, 3º USB. Si no hay
-        // ninguna, la salida por defecto del sistema: así Android la manda solo a la pantalla
-        // inalámbrica cuando está conectada (antes se elegía a mano otra salida y eso lo forzaba
-        // al parlante del celular)
-        const prefer = [/hdmi|display|pantalla|cast|remote|submix|wireless|miracast|smart.?connect|\btv\b|televis/i,
-                        /bluetooth|a2dp|\bbt\b|buds|airpods|headset|auricular|headphone/i, /usb/i]
-        for (const re of prefer) {
-            for (let i = 0; i < outs.length && !elegido; i++)
-                if (re.test(outs[i].description) || re.test(String(outs[i].id))) elegido = outs[i]
-            if (elegido) break
-        }
-        if (!elegido) elegido = dispositivos.defaultAudioOutput
-        let antes = nombreSalida
-        if (r.ajustes && r.ajustes.salidaAudio === 0) {
-            // automática: no se toca la salida (Android la elige: tele con Smart Connect, Bluetooth…)
-            nombreSalida = "automática (sistema)"
-            console.warn("[turf] audio por:", nombreSalida, "| disponibles:", outs.map(o => o.description).join(", "))
-            return
-        }
-        salida.device = elegido
-        nombreSalida = elegido.description
-        console.warn("[turf] audio por:", nombreSalida, "| disponibles:", outs.map(o => o.description).join(", "))
-        if (antes !== "" && antes !== nombreSalida && musica.playbackState === MediaPlayer.PlayingState) {
-            musica.pause(); musica.play()     // reabrir la salida en el dispositivo nuevo
-        }
-    }
-
+    Component.onDestruction: if (fluid) fluid.callar()
+    readonly property real volMusica: !musicaOn ? 0 : (musicaBaja ? 0.08 : ((estado === "carrera" || estado === "cuenta") ? 0.7 : 0.3))
     // Al largar (luz verde), la música baja casi a cero 1,5 s para que el pitido se oiga bien fuerte.
     property bool musicaBaja: false
     Timer { id: subirMusica; interval: 1500; onTriggered: r.musicaBaja = false }
     // ---------- Semáforo de largada: un pitido por cada luz roja y otro para la verde ----------
     // (ver herramientas/semaforo.py)
-    MediaPlayer { id: pitidoRojo; source: Qt.resolvedUrl("sonidos/rojo.wav"); audioOutput: AudioOutput { device: salida.device; volume: 1.0 } }
-    MediaPlayer { id: pitidoVerde; source: Qt.resolvedUrl("sonidos/verde.wav"); audioOutput: AudioOutput { device: salida.device; volume: 1.0 } }
-    function pitar(p) { p.stop(); p.play() }
+    function pitar(verde) { if (son) son.pitar(verde) }
     property int luces: 0              // 0 apagado, 1..3 rojas encendidas, 4 verde (largaron)
     Timer { id: apagarSemaforo; interval: 1800; onTriggered: r.luces = 0 }
     // ---------- Motores y gomas durante la carrera (ver herramientas/motores.py) ----------
-    // Un motor distinto por carril (5 sonidos: 4, 6, 8 y 5 cilindros, con cambios de marcha y
-    // loops de distinto largo); cada uno suena más fuerte cuanto más cerca está ese auto de la
-    // cámara. Las gomas chirrían cuando sale humo (al frenar fuerte y al largar).
-    Instantiator {
-        id: motores
-        model: r.nAutos
-        delegate: MediaPlayer {
-            required property int index
-            source: Qt.resolvedUrl("sonidos/motor" + (index % 5 + 1) + ".wav")
-            loops: MediaPlayer.Infinite
-            pitchCompensation: false          // que al acelerar suba el tono (como un motor de verdad)
-            playbackRate: r.rates[index]
-            audioOutput: AudioOutput {
-                device: salida.device
-                volume: {
-                    if (r.qs.length !== nAutos) return 0.2
-                    let q = r.qs[index], d = Math.hypot(q.x - r.camX, q.z - r.camZ)
-                    let v = 0.06 + 0.36 * Math.max(0, Math.min(1, 1 - d / 1700))
-                    // al cambiar de marcha (sin acelerar un instante) baja
-                    // (en la vista libre: ralentí bajito; sube con las vueltas cuando acelera)
-                    let libre = r.vistaLibre ? 0.55 + 0.6 * (r.rpms[index] - 0.3) : 1
-                    if (r.chocado[index]) return 0
-                    return v * libre * (r.cortes[index] > 0 ? 0.55 : 1) * (0.75 + 0.25 * r.rpms[index]) * (r.escalaTiempo < 0.9 ? 0.45 : 1)
-                }
-            }
-        }
-    }
-    // en el semáforo: los 5 motores "al corte" (wantatatata), cada uno con su ritmo
-    Instantiator {
-        id: limitadores
-        model: r.nAutos
-        delegate: MediaPlayer {
-            id: lim
-            required property int index
-            source: Qt.resolvedUrl("sonidos/corte" + (index % 5 + 1) + ".wav")
-            loops: MediaPlayer.Infinite
-            // dónde va el sonido (para sincronizar las llamaradas): la última posición que avisó
-            // el reproductor y cuándo, y se interpola con el reloj
-            property real posMs: 0
-            property real posCuando: 0
-            onPositionChanged: { posMs = lim.position; posCuando = Date.now() }
-            function segundos() {
-                if (playbackState !== MediaPlayer.PlayingState || duration <= 0) return -1
-                return ((posMs + (Date.now() - posCuando)) % duration) / 1000
-            }
-            audioOutput: AudioOutput {
-                device: salida.device
-                volume: {
-                    if (r.qs.length !== nAutos) return 0.5
-                    let q = r.qs[index], d = Math.hypot(q.x - r.camX, q.z - r.camZ)
-                    let g = r.vistaLibre ? r.fundidoCorte[index] : 1       // al terminar un corte se apaga suave
-                    return g * Math.min(1, 0.3 + 0.8 * Math.max(0, Math.min(1, 1 - d / 1700)))   // fuerte: por encima de la música
-                }
-            }
-        }
-    }
+    // (los sonidos están en SonidoAutosFluid.qml y SonidoAutosAnterior.qml)
+    // qué suena: "nada", "ralenti" (vista libre), "corte" (semáforo) o "carrera"
+    property string escenaMotor: "nada"
+    // dónde va el sonido de corte del auto i, en segundos (-1: no suena). Sin sonido, un reloj.
+    function segundosCorte(i) { return son ? son.segundosCorte(i) : (Date.now() / 1000 + i * 0.37) % 2 }
     // llamaradas al corte, sincronizadas con el sonido: cada corte del loop (en u = 0,62 de cada
     // rebote, donde está el petardo del sonido) tira una llamarada en ese auto: pa pa pa pa
     // (en qué segundos de cada sonido de corte hay un petardo: cortes.js, de herramientas/sonidos_reales.py)
@@ -560,11 +476,9 @@ Item {
         onTriggered: {
             let uc = r.ultimoCorte.length === r.nAutos ? r.ultimoCorte.slice() : r.nArr(-99), ll = null
             for (let i = 0; i < r.nAutos; i++) {
-                let m = limitadores.objectAt(i)
-                if (!m) continue
                 // en la vista libre solo el que está cortando
                 if (r.vistaLibre && !(r.cortando.indexOf(i) >= 0 || r.fundidoCorte[i] > 0.3)) continue
-                let t = m.segundos()
+                let t = r.segundosCorte(i)
                 if (t < 0) continue
                 let ts = Cortes.tiempos[i % 5], k = 0
                 while (k < ts.length && ts[k] <= t) k++
@@ -576,26 +490,6 @@ Item {
             if (ll) r.llamaradas = ll
         }
     }
-    // motor.limitar(): al corte en la grilla; motor.play(): carrera (y chirrido); motor.stop(): nada
-    QtObject {
-        id: motor
-        function todos(inst, f) { for (let i = 0; i < nAutos; i++) { let m = inst.objectAt(i); if (m) f(m) } }
-        function ralenti() {
-            todos(motores, m => m.play()); desfasar.restart()
-        }
-        function limitar() {
-            todos(motores, m => m.stop()); todos(limitadores, m => m.play())
-            desfasarCorte.restart()
-        }
-        function play() {
-            todos(limitadores, m => m.stop()); todos(motores, m => m.play())
-            gomas.play(); rodadura.play(); desfasar.restart()
-        }
-        function stop() {
-            todos(limitadores, m => m.stop()); todos(motores, m => m.stop())
-            gomas.stop(); rodadura.stop()
-        }
-    }
     // vista libre (antes de largar): de vez en cuando un auto al azar pega un corte, de a uno
     // (mientras tanto, todos los motores en ralentí; el que corta sube de vueltas y al terminar
     // el corte se apaga suave y las vueltas bajan de a poco hasta el ralentí)
@@ -605,7 +499,7 @@ Item {
     Timer {                                      // al entrar a la vista libre: motores en ralentí
         interval: 300
         running: r.vistaLibre
-        onTriggered: { r.rpms = nArr(0.3); r.marchas = nArr(1); r.cortes = nArr(0); motor.ralenti() }
+        onTriggered: { r.rpms = nArr(0.3); r.marchas = nArr(1); r.cortes = nArr(0); r.escenaMotor = "ralenti" }
     }
     FrameAnimation {
         running: r.vistaLibre
@@ -616,7 +510,7 @@ Item {
                 else {
                     if (fc[i] > 0) {
                         fc[i] = Math.max(0, fc[i] - dt / 0.35)
-                        if (fc[i] === 0) { let m = limitadores.objectAt(i); if (m) m.stop() }
+                        if (fc[i] === 0 && r.son) r.son.corte(i, false)
                     }
                     rp[i] += (0.3 - rp[i]) * Math.min(1, dt * 1.8)       // baja de vueltas de a poco
                 }
@@ -634,7 +528,7 @@ Item {
         interval: 1500
         onRunningChanged: {
             if (!running && r.cortando[slot] >= 0) {
-                let m = limitadores.objectAt(r.cortando[slot]); if (m) m.stop()
+                if (r.son) r.son.corte(r.cortando[slot], false)
                 let c = r.cortando.slice(); c[slot] = -1; r.cortando = c
             }
             if (!running) r.fundidoCorte = nArr(0)
@@ -648,9 +542,9 @@ Item {
             } else {
                 let libres = r.idxs().filter(k => c.indexOf(k) < 0 && r.fundidoCorte[k] < 0.3)
                 if (libres.length) {
-                    let i = libres[Math.floor(Math.random() * libres.length)], m = limitadores.objectAt(i)
+                    let i = libres[Math.floor(Math.random() * libres.length)]
                     let fc = r.fundidoCorte.slice(); fc[i] = 1; r.fundidoCorte = fc
-                    if (m) { m.play(); if (m.duration > 0) m.position = Math.floor(Math.random() * m.duration) }
+                    if (r.son) r.son.corte(i, true)
                     c[slot] = i
                 }
                 interval = 600 + Math.random() * 1200              // cuánto dura el corte
@@ -661,15 +555,6 @@ Item {
     }
     Acelerador { slot: 0; pausaMin: 0.6; pausaMax: 1.8 }
     Acelerador { slot: 1; pausaMin: 1.2; pausaMax: 3.5 }
-    Timer {
-        id: desfasarCorte; interval: 120
-        onTriggered: { for (let i = 0; i < nAutos; i++) { let m = limitadores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
-    }
-    // que no arranquen todos los motores en el mismo punto del loop
-    Timer {
-        id: desfasar; interval: 120
-        onTriggered: { for (let i = 0; i < nAutos; i++) { let m = motores.objectAt(i); if (m && m.duration > 0) m.position = Math.floor(Math.random() * m.duration) } }
-    }
     // ---------- Vuelcos (solo Gálvez y óvalo) ----------
     // En el 60 % de las carreras un auto se olvida de frenar en una curva: sigue derecho, se va
     // al pasto, da una vuelta y media y queda volcado prendido fuego. En el 15 % de esas, pasa
@@ -724,31 +609,7 @@ Item {
     // sonido del vuelco (golpes y chapa) y del fuego, según la distancia a la cámara
     function sonarChoque(q) {
         let d = Math.hypot(q.x - camX, q.z - camZ)
-        sonidoChoque.vol = Math.max(0.35, Math.min(1, 1 - d / 2500))
-        sonidoChoque.stop(); sonidoChoque.play()
-    }
-    MediaPlayer {
-        id: sonidoChoque
-        property real vol: 1
-        source: Qt.resolvedUrl("sonidos/choque.wav")
-        audioOutput: AudioOutput { device: salida.device; volume: sonidoChoque.vol }
-    }
-    Instantiator {
-        id: sonidosFuego
-        model: r.nAutos
-        delegate: MediaPlayer {
-            id: fg
-            required property int index
-            readonly property var c: r.chocado[index] ? r.chq[index] : null
-            readonly property bool prendido: c !== null && c.t > 0.8 && (r.estado === "carrera" || r.estado === "fin")
-            source: Qt.resolvedUrl("sonidos/fuego.wav")
-            loops: MediaPlayer.Infinite
-            onPrendidoChanged: prendido ? play() : stop()
-            audioOutput: AudioOutput {
-                device: salida.device
-                volume: fg.c ? 0.7 * Math.max(0.05, Math.min(1, 1 - Math.hypot(fg.c.x - r.camX, fg.c.z - r.camZ) / 1800)) : 0
-            }
-        }
+        if (son) son.choque(Math.max(0.35, Math.min(1, 1 - d / 2500)))
     }
     // el auto i vuelca ahora: sale derecho por la tangente
     function volcar(i, q, vel) {
@@ -854,7 +715,6 @@ Item {
     property var rpms: nArr(0.3)
     property var marchas: nArr(1)
     property var cortes: nArr(0)          // segundos que faltan del corte al cambiar
-    property var rates: nArr(0.42)
     // recta: acelera toda la carrera; circuitos: las marchas suben en el primer cuarto de vuelta
     readonly property bool esRecta: circ.abierta
     readonly property real largoAceleracion: esRecta ? largo : largoVuelta * 0.25
@@ -940,63 +800,22 @@ Item {
     property real rodaduraVel: 0
     property real rodaduraCerca: 0
     property real rodaduraDop: 1
-    // petardeos del escape (al rebajar y a veces al subir): 3 reproductores que se van turnando
-    property int petardoSig: 0
+    // petardeos del escape (al rebajar y a veces al subir)
     function petardear(i, fuerza) {
         if (qs.length !== nAutos) return
         let q = qs[i], d = Math.hypot(q.x - camX, q.z - camZ)
         let vol = fuerza * (0.3 + 0.7 * Math.max(0, Math.min(1, 1 - d / 1600)))   // (se oye aunque la cámara siga de lejos)
         if (vol < 0.05) return
-        let p = petardos.objectAt(petardoSig); petardoSig = (petardoSig + 1) % 3
-        if (!p) return
-        p.vol = vol; p.playbackRate = 0.85 + 0.3 * Math.random(); p.stop(); p.play()
-    }
-    Instantiator {
-        id: petardos
-        model: 3
-        delegate: MediaPlayer {
-            id: pet
-            property real vol: 0
-            required property int index
-            source: Qt.resolvedUrl("sonidos/petardo" + (index + 1) + ".wav")
-            pitchCompensation: false
-            audioOutput: AudioOutput { device: salida.device; volume: 0.9 * pet.vol }
-        }
-    }
-    MediaPlayer {
-        id: rodadura
-        source: Qt.resolvedUrl("sonidos/rodadura.wav")
-        loops: MediaPlayer.Infinite
-        pitchCompensation: false
-        playbackRate: Math.round(Math.max(0.5, Math.min(1.8, (0.55 + 0.9 * r.rodaduraVel) * r.rodaduraDop)) * 50) / 50
-        audioOutput: AudioOutput {
-            device: salida.device
-            volume: r.estado === "carrera" || r.estado === "fin" ? Math.min(0.8, 0.9 * r.rodaduraVel * r.rodaduraVel * (0.25 + 0.75 * r.rodaduraCerca)) : 0
-        }
-    }
-    // el playbackRate cambia de a saltitos (cada 80 ms), no en cada cuadro
-    Timer {
-        interval: 80; repeat: true
-        running: r.vistaLibre || r.estado === "cuenta" || r.estado === "carrera" || r.estado === "fin"
-        onTriggered: r.rates = r.rpms.map((x, i) => Math.round(Math.max(0.4, Math.min(1.8, x / 0.72 * r.doppler[i])) * 50) / 50)
+        if (son) son.petardo(i, vol)
     }
     readonly property real frenadaMax: Math.max.apply(null, frenadas)
-    MediaPlayer {
-        id: gomas
-        source: Qt.resolvedUrl("sonidos/gomas.wav")
-        loops: MediaPlayer.Infinite
-        audioOutput: AudioOutput {
-            device: salida.device
-            // fuerte al largar; en las curvas más suave
-            volume: r.estado !== "carrera" ? 0 : Math.min(1, r.frenadaMax * 1.3) * (r.tCarrera < r.tPatinar ? 0.7 : 0.13) * (r.escalaTiempo < 0.9 ? 0.5 : 1)
-        }
-    }
 
     // ---------- Voz (si Runik tiene Qt Text to Speech) ----------
     property var voz: null
     Component.onCompleted: {
         try { voz = Qt.createQmlObject('import QtTextToSpeech; TextToSpeech { }', r, "voz") } catch (e) { voz = null }
         sortear()
+        cargarSonido()
         libreReiniciar()
         aplicarCamara()
     }
@@ -1210,13 +1029,13 @@ Item {
         numeroCarrera++
         sortear()
         cancion = (cancion + 1) % canciones.length
-        musica.play()
+        if (son) son.nuevaMusica()
         ss = idxs().map(sInicial)                           // con más de 5 en Gálvez/óvalo: grilla de a dos
         carrilesReiniciar()
         vs = nArr(0)
         calcularQs()
         vueltaPuntero = 1
-        motor.stop()
+        escenaMotor = "nada"
         orden = []
         posiciones = enCarrera.slice()
         apuestas = []
@@ -1274,9 +1093,9 @@ Item {
         estado = "cuenta"
         rpms = nArr(0.3); marchas = nArr(1); cortes = nArr(0)
         fvAct = idxs().map(() => factorVel(0)); doppler = nArr(1); camPrevX = camX; camPrevZ = camZ
-        motor.limitar()                                 // en la grilla: al corte
+        escenaMotor = "corte"                                 // en la grilla: al corte
         decir("3", true)
-        luces = 1; apagarSemaforo.stop(); pitar(pitidoRojo)
+        luces = 1; apagarSemaforo.stop(); pitar(false)
         reloj.restart()
     }
     Timer {
@@ -1286,13 +1105,13 @@ Item {
         onTriggered: {
             r.cuenta--
             if (r.cuenta > 0) {
-                r.decir(String(r.cuenta), true); r.luces = 4 - r.cuenta; r.pitar(pitidoRojo)
+                r.decir(String(r.cuenta), true); r.luces = 4 - r.cuenta; r.pitar(false)
                 if (r.cuenta === 1) r.largadaCambiar(2)          // 3er pitido: vista de adelante
             }
             else {
                 stop(); r.musicaBaja = true; subirMusica.restart()
-                r.luces = 4; r.pitar(pitidoVerde); apagarSemaforo.restart()     // verde: ¡largaron!
-                motor.play(); r.estado = "carrera"; r.decir("¡Largaron!", true)
+                r.luces = 4; r.pitar(true); apagarSemaforo.restart()     // verde: ¡largaron!
+                r.escenaMotor = "carrera"; r.estado = "carrera"; r.decir("¡Largaron!", true)
             }
         }
     }
@@ -2440,7 +2259,7 @@ Item {
 
     onEstadoChanged: {
         if (estado !== "fin") return
-        motor.stop()
+        escenaMotor = "nada"
         liquidar()
         if (orden.length > 0 && apuestas.length > 0) {
             let g = apuestas.filter(a => a.auto === ganadorNum).map(a => a.nombre)

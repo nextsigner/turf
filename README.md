@@ -124,6 +124,15 @@ Las dos tienen gradas con público y música de fondo (4 temas originales,
 uno distinto en cada carrera); la de autos además tiene torres de luz y ruido de motores.
 El sonido sale por el Bluetooth o los auriculares si están conectados.
 
+**Ajustes (⚙) › Sonido**, para comparar el rendimiento (con *Mostrar FPS* se ve cuál está sonando):
+
+- **Fluid**: todos los sonidos y la música los mezcla FluidSynth en una sola salida de audio, con
+  cada auto o caballo del lado que se ve. Usa el plugin
+  [runik-fluidsynth-plugin](https://github.com/nextsigner/runik-fluidsynth-plugin), que se descarga
+  solo la primera vez. Mientras baja, o si falla, suena el anterior.
+- **Anterior**: un reproductor por cada sonido.
+- **No**: sin efectos ni música (la voz se apaga aparte).
+
 Si Runik tiene Qt Text to Speech, la cuenta, la largada, las vueltas, el ganador, quién perdió
 y quién ganó el torneo se dicen en voz alta. Texto grande, en negrita, blanco sobre fondo negro.
 Los botones funcionan con TalkBack.
@@ -231,6 +240,11 @@ El **engranaje ⚙** de arriba a la derecha abre los ajustes, que quedan guardad
   colores distintos; algunas con los brazos arriba) y los árboles del fondo (redondos y pinos),
   en `gente/`, `fondo/` y las tablas `gradas/*_*.xml` y `fondo/*_*.xml`.
 - `herramientas/malla.py`: escribe las mallas `.mesh` (mismo formato que las de los caballos).
+- `Fluid.qml`: carga el plugin de FluidSynth y le manda los sonidos. Cada carrera tiene su sonido
+  aparte, y solo se carga el elegido: `SonidoAutosFluid.qml` y `SonidoCaballosFluid.qml`, o
+  `SonidoAutosAnterior.qml`, `SonidoCaballosAnterior.qml` y `SonidoGiroAnterior.qml` (ruleta).
+- `sonidos/turf.sf2`: todos los sonidos y la música en un SoundFont. Lo arma
+  `herramientas/soundfont.py`: **si se cambia un sonido o un tema, hay que volver a correrlo**.
 - `musica/*.ogg`: 4 temas originales (`herramientas/musica_galope.py`, `herramientas/canciones.py`),
   `sonidos/disparo.wav` (`herramientas/disparo.py`) y `sonidos/motor.wav` (`herramientas/motor.py`),
   todo sin derechos de terceros.
