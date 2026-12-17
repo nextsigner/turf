@@ -6,7 +6,8 @@ import "preguntas.js" as BancoPreguntas
 // preguntas (Preguntas.qml, con los temas tildados en su submenú).
 // Si la carga falla, Runik no se cierra: el error de QML se muestra acá y se puede copiar.
 // Las apuestas son por WhatsApp (WhatsApp.qml): vive acá, así el bot, el grupo y los nombres
-// siguen igual al cambiar de juego. Mientras falte vincular el bot, se muestra el QR.
+// siguen igual al cambiar de juego. Mientras falte vincular el bot, se muestra el QR
+// (con Omitir se sigue sin WhatsApp; al volver a abrir turf aparece de nuevo).
 
 Window {
     id: w
@@ -169,6 +170,9 @@ Window {
         Component.onCompleted: cargar()
     }
     property bool verAjustes: false
+    // "Omitir" en la pantalla del QR: seguir sin vincular. No se guarda a propósito: la próxima
+    // vez que se abre turf, si sigue sin vincular, el QR aparece de nuevo
+    property bool omitirVincular: false
 
     // botón engranaje
     Rectangle {
@@ -507,7 +511,7 @@ Window {
 
     // ---------- Vincular WhatsApp: QR grande en el medio (o código con el número) ----------
     Rectangle {
-        visible: wa.estado === "sin_vincular" && w.errorCarga === "" && !w.verLog
+        visible: wa.estado === "sin_vincular" && !w.omitirVincular && w.errorCarga === "" && !w.verLog
         z: 900
         anchors.fill: parent
         color: "#e8000000"
@@ -579,6 +583,11 @@ Window {
                         Accessible.role: Accessible.StaticText; Accessible.name: text
                     }
                     Opcion { texto: "Salir"; onClick: Qt.quit() }
+                    Opcion {
+                        texto: "Omitir"
+                        detalle: "Seguir sin WhatsApp. La próxima vez se muestra el QR de nuevo"
+                        onClick: { telBot.focus = false; w.omitirVincular = true }
+                    }
                 }
             }
         }

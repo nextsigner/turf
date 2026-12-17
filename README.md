@@ -43,6 +43,9 @@ la pantalla de elegir.
 3. Si el bot es un número aparte, agregalo al grupo como administrador. Después alguien escribe **turf** en el
    grupo. El juego queda usando ese grupo (para cambiarlo, escribí `turf` en otro).
 
+Vincular no es obligatorio: con **Omitir** (debajo de Salir) se sigue sin WhatsApp, sin
+apuestas ni votos. La próxima vez que se abre turf, el QR aparece de nuevo.
+
 La vinculación y el grupo quedan guardados: la próxima vez arranca directo. El estado de
 WhatsApp se ve en el menú y abajo en cada carrera.
 
