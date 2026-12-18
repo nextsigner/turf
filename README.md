@@ -189,6 +189,8 @@ El **engranaje ⚙** de arriba a la derecha abre los ajustes, que quedan guardad
 - **Calidad de imagen**: baja (la escena se dibuja al 65 % de la resolución de la pantalla, sin
   suavizado de bordes, con sombras más simples y sin los árboles del fondo: más fluido), media
   (al 80 %) o alta (a resolución completa, con más suavizado y sombras de más calidad).
+- **Reflejos** (carrera de autos): la chapa, los vidrios y las llantas reflejan el cielo y la
+  pista, con el metal que trae cada modelo. Si baja la fluidez, se apagan.
 - **Sombras**, **Partículas** (polvo de los caballos, humo y chispas de los autos), **Música** y
   **Voz** (el relato): sí o no.
 
@@ -212,7 +214,7 @@ El **engranaje ⚙** de arriba a la derecha abre los ajustes, que quedan guardad
   el público y los árboles (`herramientas/publico.py`), `suelo/`.
 - **Autos**: `CarreraAutos.qml`, `Auto.qml` y el circuito. Los 4 modelos son de Meshy AI, en
   GLB con su textura. `herramientas/glb_auto.py` los convierte: los lleva a la escala del juego
-  (4,6 m de largo), los achica a unos 22.000 triángulos (más 4 ruedas de 1.800) conservando la textura y separa las 4
+  (4,6 m de largo), los achica a unos 40.000 triángulos (más 4 ruedas de 3.000) conservando la textura y separa las 4
   ruedas, que giran (`auto/<modelo>/`). De la textura salen `auto/pintura1..12.jpg`, con la
   carrocería pintada del color de cada auto (se cambian solo los píxeles claros y sin color, como
   la pintura, sin tocar ruedas ni ópticas), y `auto/<modelo>/luces.jpg`, solo con faros y luces
@@ -236,6 +238,8 @@ El **engranaje ⚙** de arriba a la derecha abre los ajustes, que quedan guardad
   Los autos frenan en las curvas y aceleran en las rectas (`FV` en `circuito.js`, calculado
   según lo cerrada que es cada curva, con la vuelta durando lo mismo). La cámara sigue un
   camino alisado del circuito (`CX`, `CZ`), así no da tirones en las curvas cerradas.
+- `herramientas/reflejos.py`: lo que reflejan los autos (`cielo/reflejo0..3.hdr`, uno por cielo):
+  el cielo con el sol más fuerte que el blanco, y abajo el asfalto, el pasto y los árboles.
 - `herramientas/personas.py`: las personas de las gradas (sentadas, con ropa, piel y pelo de
   colores distintos; algunas con los brazos arriba) y los árboles del fondo (redondos y pinos),
   en `gente/`, `fondo/` y las tablas `gradas/*_*.xml` y `fondo/*_*.xml`.

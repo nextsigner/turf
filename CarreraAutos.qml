@@ -1714,6 +1714,7 @@ Item {
                     // faros: fuertes de noche, medianos al atardecer, suaves de día (apagados si volcó)
                     faros: lugar.c ? 0 : [0.25, 0.6, 1, 0.35][r.cielo]
                     luzReal: r.calidad === 2          // alta: SpotLight (luz baja); media y baja: haces en el piso
+                    entorno: !r.ajustes || r.ajustes.reflejos ? cieloEsc.entorno : null
                     numero: r.enCarrera[lugar.index]
                     color: r.colores[r.enCarrera[lugar.index] - 1]
                     giro: r.giros[lugar.index]

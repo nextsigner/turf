@@ -18,6 +18,11 @@ Node {
     readonly property real rellenoBrillo: [0.45, 0.4, 0.45, 0.55][tipo]
     readonly property string nombre: ["día", "atardecer", "noche", "nublado"][tipo]
 
+    // lo que reflejan los autos con este cielo (herramientas/reflejos.py). Solo se carga si algún
+    // material lo usa (Ajustes › Reflejos)
+    property alias entorno: texEntorno
+    Texture { id: texEntorno; source: Qt.resolvedUrl("cielo/reflejo" + s.tipo + ".hdr"); mappingMode: Texture.LightProbe }
+
     Model {
         source: "#Sphere"
         scale: Qt.vector3d(s.radio / 50, s.radio / 50, s.radio / 50)

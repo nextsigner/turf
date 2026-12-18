@@ -29,6 +29,10 @@ Node {
     property bool luzReal: false         // calidad alta: los faros son una SpotLight de verdad (luz baja);
                                          // en media y baja, los haces dibujados en el piso (luzfaro.png)
 
+    // lo que refleja la chapa (Cielo.entorno), o null sin reflejos (Ajustes › Reflejos)
+    property Texture entorno: null
+    readonly property bool conReflejos: entorno !== null
+
     readonly property var orden: ["auto1", "auto2", "auto3", "auto4"]
     readonly property string modelo: orden[(numero - 1) % 4]
     // medidas de cada modelo (las calcula herramientas/glb_auto.py: auto/modelos.json;
@@ -50,19 +54,27 @@ Node {
     PrincipledMaterial {
         id: pintura
         baseColorMap: Texture { source: Qt.resolvedUrl("auto/pintura" + a.numero + ".jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
-        // relieve fino (mapa de normales) y rugosidad como la hizo Meshy (canal verde, como en glTF;
-        // el metal no se usa: sin reflejos del entorno las partes metálicas se verían negras)
+        // con reflejos: la chapa, los vidrios y las llantas reflejan el cielo y la pista. Solo en este
+        // material (no en toda la escena), así el resto del juego se ve igual y no pesa más
+        lightProbe: a.entorno
+        // relieve fino (mapa de normales) y rugosidad como la hizo Meshy (canal verde, como en glTF);
+        // el metal (canal azul) solo con reflejos: sin ellos las partes metálicas se verían negras
         normalMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/normal.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
-        roughnessMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/mr.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
+        roughnessMap: Texture { id: texMr; source: Qt.resolvedUrl("auto/" + a.modelo + "/mr.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
         roughnessChannel: Material.G
+        metalnessMap: a.conReflejos ? texMr : null
+        metalnessChannel: Material.B
         emissiveMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/luces.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
         // de día y nublado apagadas; al atardecer y de noche prendidas (como los haces en el piso)
         readonly property real luz: (a.faros > 0.5 ? 0.6 + a.faros * 1.4 : 0) + a.brillo
         emissiveFactor: Qt.vector3d(luz, luz, luz)
         roughness: 1          // (multiplica al mapa)
-        metalness: 0.1
-        clearcoatAmount: 0.4
-        clearcoatRoughnessAmount: 0.15
+        metalness: a.conReflejos ? 1 : 0.1      // (multiplica al mapa)
+        // barniz: con reflejos, una capa entera y casi espejo sobre la pintura (y la pintura de abajo
+        // brilla menos, para no reflejar dos veces lo mismo)
+        specularAmount: a.conReflejos ? 0.25 : 1
+        clearcoatAmount: a.conReflejos ? 1 : 0.4
+        clearcoatRoughnessAmount: a.conReflejos ? 0.03 : 0.15
         cullMode: Material.NoCulling
     }
 
