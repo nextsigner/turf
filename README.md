@@ -189,6 +189,8 @@ El **engranaje ⚙** de arriba a la derecha abre los ajustes, que quedan guardad
 - **Calidad de imagen**: baja (la escena se dibuja al 65 % de la resolución de la pantalla, sin
   suavizado de bordes, con sombras más simples y sin los árboles del fondo: más fluido), media
   (al 80 %) o alta (a resolución completa, con más suavizado y sombras de más calidad).
+- **Ambiente** (carrera de autos): completo (guardarraíl, gomas, carteles, boxes, banderas, relieve
+  en el piso y hojas en los árboles) o liviano, para ganar fluidez.
 - **Reflejos** (carrera de autos): la chapa, los vidrios y las llantas reflejan el cielo y la
   pista, con el metal que trae cada modelo. Si baja la fluidez, se apagan.
 - **Sombras**, **Partículas** (polvo de los caballos, humo y chispas de los autos), **Música** y
@@ -239,7 +241,13 @@ El **engranaje ⚙** de arriba a la derecha abre los ajustes, que quedan guardad
   Los autos frenan en las curvas y aceleran en las rectas (`FV` en `circuito.js`, calculado
   según lo cerrada que es cada curva, con la vuelta durando lo mismo). La cámara sigue un
   camino alisado del circuito (`CX`, `CZ`), así no da tirones en las curvas cerradas.
-- `herramientas/reflejos.py`: lo que reflejan los autos (`cielo/reflejo0..3.hdr`, uno por cielo):
+- `Autodromo.qml`: el circuito y lo que lo rodea, con 5 cielos (día, atardecer, noche, nublado y
+  lluvia). Las mallas las arma `herramientas/ambiente.py` en `pista/<circuito>/dia` y `noche` (las de
+  noche ya traen "pintada" la luz de las torres) y las texturas, `herramientas/ambiente_texturas.py`.
+  Todos los objetos van en una sola malla con una sola textura, para que pesen poco. El ruido de la
+  lluvia: `herramientas/lluvia.py`. Si se cambia un trazado: correr `circuito.py`,
+  `ambiente_texturas.py`, `reflejos.py` y `ambiente.py`, en ese orden.
+- `herramientas/reflejos.py`: lo que reflejan los autos (`cielo/reflejo0..4.hdr`, uno por cielo):
   el cielo con el sol más fuerte que el blanco, y abajo el asfalto, el pasto y los árboles.
 - `herramientas/personas.py`: las personas de las gradas (sentadas, con ropa, piel y pelo de
   colores distintos; algunas con los brazos arriba) y los árboles del fondo (redondos y pinos),

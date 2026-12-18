@@ -56,6 +56,21 @@ Node {
                     particleEndScaleVariation: parent.largada ? 10.8 : 6
                     velocity: VectorDirection3D { direction: Qt.vector3d(0, 14, 0); directionVariation: Qt.vector3d(14, 6, 14) }
                 }
+                // con lluvia: el agua que levantan las ruedas
+                ParticleEmitter3D {
+                    system: sistema
+                    particle: humo
+                    enabled: h.carrera ? h.carrera.cielo === 4 : false
+                    position: parent.q ? Qt.vector3d(parent.q.x - parent.q.tx * 48, 5, parent.q.z - parent.q.tz * 48) : Qt.vector3d(0, -100, 0)
+                    emitRate: h.carrera && h.carrera.estado === "carrera" && h.carrera.vs[parent.index] > 250 ? 22 : 0
+                    lifeSpan: 650
+                    lifeSpanVariation: 200
+                    particleScale: 7
+                    particleScaleVariation: 2
+                    particleEndScale: 24
+                    particleEndScaleVariation: 6
+                    velocity: VectorDirection3D { direction: Qt.vector3d(0, 26, 0); directionVariation: Qt.vector3d(16, 10, 16) }
+                }
                 // chispas: del costado que pisa el piano
                 ParticleEmitter3D {
                     system: sistema      // explícito: creado por Repeater3D (o dentro de un Node) no encuentra solo su sistema

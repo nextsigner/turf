@@ -126,6 +126,28 @@ Node {
             }
         }
     }
+    // con lluvia: las luces traseras reflejadas en el asfalto mojado
+    property bool mojado: false
+    Node {
+        visible: a.mojado && a.faros > 0.5
+        z: -a.m.punta + 2
+        eulerRotation.y: 180
+        Model {
+            source: "#Rectangle"
+            y: 0.7; z: 62
+            eulerRotation.x: -90
+            scale: Qt.vector3d(0.7, 1.3, 1)
+            castsShadows: false
+            receivesShadows: false
+            materials: PrincipledMaterial {
+                lighting: PrincipledMaterial.NoLighting
+                blendMode: PrincipledMaterial.Screen
+                baseColor: "#c01010"
+                baseColorMap: Texture { source: Qt.resolvedUrl("pista/luzfaro.png") }
+                depthDrawMode: Material.NeverDepthDraw
+            }
+        }
+    }
     PrincipledMaterial {
         id: cartel
         baseColorMap: Texture { source: Qt.resolvedUrl("auto/numero" + a.numero + ".png"); generateMipmaps: true; mipFilter: Texture.Linear }

@@ -1,4 +1,4 @@
-# Entornos para los reflejos de los autos (cielo/reflejo0..3.hdr): día, atardecer, noche y nublado.
+# Entornos para los reflejos de los autos (cielo/reflejo0..4.hdr): día, atardecer, noche, nublado y lluvia.
 # Cada uno es el cielo del juego (cielo/cielo<n>.jpg) con lo que el auto refleja alrededor: el
 # asfalto y el pasto abajo, y una franja oscura de árboles y gradas en el horizonte, que es la que
 # dibuja la línea de luz en la chapa. El sol (o la luna) va más fuerte que el blanco (HDR).
@@ -11,11 +11,11 @@ from scipy import ndimage as nd
 W, H = 512, 256
 LAT = np.repeat(((0.5 - (np.arange(H) + 0.5) / H) * np.pi)[:, None], W, 1)      # +90° arriba
 # nivel general de cada entorno (la luz directa ya la ponen las DirectionalLight), y fuerza del sol
-NIVEL = [0.5, 0.5, 3.2, 0.5]
-CONTRASTE = [0.9, 0.5, 0.2, 0.9]
-SOL = [10.0, 6.0, 3.0, 0.0]
+NIVEL = [0.5, 0.5, 3.2, 0.5, 1.1]
+CONTRASTE = [0.9, 0.5, 0.2, 0.9, 0.9]
+SOL = [10.0, 6.0, 3.0, 0.0, 0.0]
 # luz que recibe el piso en cada cielo
-PISO = [(1.0, 1.0, 1.0), (0.75, 0.5, 0.4), (0.14, 0.17, 0.28), (0.7, 0.72, 0.75)]
+PISO = [(1.0, 1.0, 1.0), (0.75, 0.5, 0.4), (0.14, 0.17, 0.28), (0.7, 0.72, 0.75), (0.45, 0.48, 0.52)]
 
 
 def lineal(a): return np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
@@ -59,7 +59,7 @@ def guardar_hdr(ruta, a):
 
 
 def entorno(n):
-    jpg = np.asarray(Image.open(f'cielo/cielo{n}.jpg').convert('RGB').resize((W, H), Image.BOX)) / 255.0
+    jpg = np.asarray(Image.open('cielo/autos4.jpg' if n == 4 else f'cielo/cielo{n}.jpg').convert('RGB').resize((W, H), Image.BOX)) / 255.0
     a = lineal(jpg)
     if n == 2: a = nd.gaussian_filter(a, (5, 5, 0), mode='wrap')      # (sin estrellas: en la chapa parecen manchas)
     # más contraste entre nubes y cielo (si no, la chapa se ve lavada), sin cambiar el color
@@ -73,6 +73,10 @@ def entorno(n):
         d = np.arccos(np.clip(np.sin(LAT) * np.sin(lat0) + np.cos(LAT) * np.cos(lat0) * np.cos(lon[None] - lon0), -1, 1))
         color = {0: (1, .95, .82), 1: (1, .62, .3), 2: (.8, .88, 1)}[n]
         a = a + np.array(color) * (np.exp(-(d / 0.05) ** 2) * SOL[n] + np.exp(-(d / 0.22) ** 2) * SOL[n] * 0.05)[..., None]
+    if n == 2:                                                     # las torres de luz del autódromo
+        lon = (np.arange(W) + 0.5) / W * 2 * np.pi
+        for k in range(9):
+            lo, la = k * 2 * np.pi / 9 + 0.2, 0.42 + 0.16 * (k % 3); d = np.hypot((lon[None] - lo) * np.cos(la) / 1.6, LAT - la); a = a + np.array([1, .95, .82]) * (np.exp(-(d / 0.035) ** 4) * 2.6)[..., None]
     # el piso: asfalto cerca del auto, pasto más lejos
     luz = np.array(PISO[n])
     asfalto = np.array([0.065, 0.066, 0.07]) * luz; pasto = np.array([0.05, 0.11, 0.035]) * luz
@@ -90,6 +94,6 @@ def entorno(n):
 
 
 if __name__ == '__main__':
-    for n in range(4):
+    for n in range(5):
         guardar_hdr(f'cielo/reflejo{n}.hdr', entorno(n))
     print('listo')

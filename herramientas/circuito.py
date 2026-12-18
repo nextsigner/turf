@@ -6,11 +6,12 @@
 # Salida:
 #   circuito.js                     var pistas = [galvez, ovalo, recta]: línea central cada 20 unidades
 #                                   (posición y dirección), velocidad según la curva, cámara, minimapa…
-#   pista/<nombre>/*.mesh           asfalto, líneas de carriles, pianos, llegada, gradas y techo
+#   pista/<nombre>/llegada.mesh     la línea de llegada (el resto del circuito: ambiente.py)
 #   gradas/autos_<nombre>_*.xml     el público (FileInstancing)
 #   fondo/autos_<nombre>_*.xml      los árboles del fondo
-#   pista/asfalto.jpg, piano.png, cuadros.png, auto/numero1..12.png
+#   pista/cuadros.png, auto/numero1..12.png
 # Uso (desde la raíz del repo): python3 herramientas/circuito.py
+# Después hay que correr ambiente_texturas.py, reflejos.py y ambiente.py.
 import numpy as np, os, sys, random, json
 from scipy.interpolate import splprep, splev
 from scipy.ndimage import gaussian_filter1d
@@ -124,19 +125,6 @@ def cinta(p, o0, o1, y, paso=10, s0=None, s1=None, escU=None, escV=None):
     return Pv, N, U, F
 
 
-def pared(p, o, y0, y1, s0, s1, paso=20):
-    """pared vertical al costado (offset o), de s0 a s1; la normal mira hacia el circuito"""
-    sv, xs, zs, tx, tz, _ = p.muestrear(paso, s0, s1)
-    nx, nz = tz, -tx; sg = -np.sign(o)
-    Pv = np.vstack([np.stack([xs + nx * o, np.full(len(sv), yy), zs + nz * o], 1) for yy in (y0, y1)])
-    N = np.vstack([np.stack([nx * sg, 0 * nx, nz * sg], 1)] * 2)
-    m = len(sv); i = np.arange(m - 1)
-    # orden de los vértices: antihorario visto desde el lado de la normal (si no, con NoCulling
-    # Qt toma esa cara como la de atrás, da vuelta la normal y la luz no la ilumina)
-    F = np.vstack([np.stack([i, i + 1, m + i], 1), np.stack([i + 1, m + i + 1, m + i], 1)])
-    return Pv, N, np.zeros((len(Pv), 2)), F
-
-
 def juntar(partes):
     P_, N_, U_, F_, off = [], [], [], [], 0
     for q, n, u, f_ in partes:
@@ -144,47 +132,8 @@ def juntar(partes):
     return np.vstack(P_), np.vstack(N_), np.vstack(U_), np.vstack(F_)
 
 
-def lineas(p):
-    # Gálvez (como el real): solo las líneas blancas de los bordes, sin las que separan carriles
-    offs = [-h, h] if p.nombre == 'galvez' else np.arange(-h, h + 1, CARRIL)
-    return [cinta(p, o - 1.3, o + 1.3, 0.3, 20) for o in offs]
-
-
-def pianos(p):
-    lados = lambda s0=None, s1=None: [cinta(p, -h - PIANO, -h, 0.2, 10, s0, s1, escU=PIANO, escV=40),
-                                      cinta(p, h, h + PIANO, 0.2, 10, s0, s1, escU=PIANO, escV=40)]
-    if p.nombre != 'galvez': return lados()
-    # Gálvez (como el real): pianos solo en las curvas (donde el radio es menor a 900), con un
-    # poco de margen antes y después
-    sv, X, Z, TX, TZ, paso = p.muestrear(20)
-    ang = np.unwrap(np.arctan2(TZ, TX))
-    kap = gaussian_filter1d(np.abs(np.gradient(ang)) / paso, 2, mode='wrap')
-    curva = 1 / np.maximum(kap, 1e-6) < 900
-    curva = np.convolve(curva.astype(float), np.ones(9), 'same') > 0      # margen: 4 puntos (80) a cada lado
-    partes = []; i = 0; n = len(sv)
-    while i < n:
-        if curva[i]:
-            j = i
-            while j + 1 < n and curva[j + 1]: j += 1
-            if j > i: partes += lados(float(sv[i]), float(sv[j]))
-            i = j + 1
-        else: i += 1
-    return partes
-
-
-def solo_lineas_y_pianos(nombre):
-    """regenera solo lineas.mesh y pianos.mesh de un circuito (sin tocar el resto)"""
-    p = {'galvez': lambda: Pista('galvez', *trazado_galvez()), 'ovalo': lambda: Pista('ovalo', *trazado_ovalo())}[nombre]()
-    for nom, partes in (('lineas', lineas(p)), ('pianos', pianos(p))):
-        P_, N_, U_, F_ = juntar(partes)
-        assert len(P_) < 65000, (nombre, nom, len(P_))
-        guardar(f'pista/{nombre}/{nom}.mesh', P_, N_, U_, F_)
-        print(nombre, nom, len(F_), 'triángulos')
-
-
 def recta_carriles():
-    """La recta con 3 a 10 carriles (uno por auto): asfalto, líneas, pianos y llegada en
-    pista/recta/c<N>/. El borde izquierdo (gradas, torres) queda en h; se ensancha a la derecha."""
+    """La recta con 3 a 10 carriles (uno por auto): la llegada en pista/recta/c<N>/. El borde izquierdo (gradas, torres) queda en h; se ensancha a la derecha."""
     meta = (30 - 1) * VELBASE * 1.35
     pre, post = 700, 7000
     xs = np.linspace(-pre, meta + post, 4000) - meta / 2
@@ -193,9 +142,6 @@ def recta_carriles():
         izq, der = h, h - n * CARRIL
         carpeta = f'pista/recta/c{n}'; os.makedirs(carpeta, exist_ok=True)
         partes = {
-            'asfalto': [cinta(p, der, izq, 0, 20, escU=60, escV=60)],
-            'lineas': [cinta(p, o - 1.3, o + 1.3, 0.3, 20) for o in np.arange(der, izq + 1, CARRIL)],
-            'pianos': [cinta(p, der - PIANO, der, 0.2, 10, escU=PIANO, escV=40), cinta(p, izq, izq + PIANO, 0.2, 10, escU=PIANO, escV=40)],
             'llegada': [cinta(p, der, izq, 0.5, 4, p.meta - 6, p.meta + 6, escU=(izq - der) / 20, escV=6)],
         }
         for nom, pts in partes.items():
@@ -267,21 +213,8 @@ def generar(p):
         P_, N_, U_, F_ = juntar(partes)
         assert len(P_) < 65000, (nom, nombre, len(P_))
         guardar(f'{carpeta}/{nombre}.mesh', P_, N_, U_, F_)
-    # asfalto (UV repetida cada 60 unidades)
-    una('asfalto', [cinta(p, -h, h, 0, 20 if p.L > 25000 else 10, escU=60, escV=60)])
-    una('lineas', lineas(p))
-    una('pianos', pianos(p))
     una('llegada', [cinta(p, -h, h, 0.5, 4, p.meta - 6, p.meta + 6, escU=ANCHO / 20, escV=6)])
-    # gradas: a la izquierda de la recta de llegada
-    esc = []
-    for k in range(6):
-        o = h + 60 + 24 * k; alto = 12 + 16 * k
-        esc.append(pared(p, o, 0, alto, G0, G1))
-        esc.append(cinta(p, o, o + 24, alto, 20, G0, G1))
-    OF = h + 60 + 24 * 6
-    esc.append(pared(p, OF + 4, 0, 168, G0, G1))
-    una('gradas', esc)
-    una('techo', [cinta(p, h + 40, OF + 10, 160, 20, G0, G1)])
+    # (pasto, asfalto, líneas, pianos, gradas y objetos: herramientas/ambiente.py)
 
     # público: personas sentadas en los 6 escalones, mirando a la pista
     sv2, xs2, zs2, tx2, tz2, paso2 = p.muestrear(10, G0, G1)
@@ -319,13 +252,6 @@ def generar(p):
 
 
 def texturas():
-    rng = np.random.default_rng(3)
-    from scipy import ndimage as nd
-    def ruido(n, sig):
-        a = nd.gaussian_filter(rng.standard_normal((n, n)), sig, mode='wrap'); return (a - a.mean()) / a.std()
-    gr = 0.36 + 0.035 * ruido(512, 1) + 0.03 * ruido(512, 8) + 0.06 * (rng.random((512, 512)) > 0.97)
-    Image.fromarray((np.clip(np.stack([gr, gr, gr * 1.04], 2), 0, 1) * 255).astype(np.uint8)).save('pista/asfalto.jpg', quality=88)
-    q = Image.new('RGB', (64, 128), (230, 230, 225)); ImageDraw.Draw(q).rectangle((0, 0, 63, 63), fill=(200, 30, 30)); q.save('pista/piano.png')
     c = Image.new('RGB', (40, 40), 'white'); d = ImageDraw.Draw(c)
     for a in range(2):
         for b in range(2):
@@ -343,8 +269,6 @@ if __name__ == '__main__':
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == '--recta-carriles':
         recta_carriles(); sys.exit()
-    if len(sys.argv) > 2 and sys.argv[1] == '--lineas-y-pianos':
-        solo_lineas_y_pianos(sys.argv[2]); sys.exit()
     os.makedirs('pista', exist_ok=True)
     personas.generarMallas()
     pistas = [Pista('galvez', *trazado_galvez()), Pista('ovalo', *trazado_ovalo())]

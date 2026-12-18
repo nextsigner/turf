@@ -158,6 +158,7 @@ Window {
         property string resDibujo: ""    // a cuánto se está dibujando (lo pone el juego; se ve junto a los FPS)
         property int sonido: 0           // 0 FluidSynth (Fluid.qml), 1 el anterior (un reproductor por sonido), 2 ninguno
         property bool sombras: true
+        property bool ambiente: true     // autos: completo (objetos, relieve, hojas) o liviano
         property bool reflejos: true     // los autos reflejan el cielo y la pista
         property bool particulas: true
         property bool musica: true
@@ -175,6 +176,7 @@ Window {
                     if (d.salidaAudio !== undefined) salidaAudio = d.salidaAudio
                     if (d.sonido !== undefined) sonido = d.sonido
                     if (d.sombras !== undefined) sombras = d.sombras
+                    if (d.ambiente !== undefined) ambiente = d.ambiente
                     if (d.reflejos !== undefined) reflejos = d.reflejos
                     if (d.particulas !== undefined) particulas = d.particulas
                     if (d.musica !== undefined) musica = d.musica
@@ -188,7 +190,7 @@ Window {
         }
         function guardar() {
             if (!cargados) return
-            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, resolucion: resolucion, salidaAudio: salidaAudio, sonido: sonido, sombras: sombras, reflejos: reflejos, particulas: particulas, musica: musica, voz: voz, fps: fps, limite60: limite60 })) } catch (e) {}
+            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, resolucion: resolucion, salidaAudio: salidaAudio, sonido: sonido, sombras: sombras, reflejos: reflejos, ambiente: ambiente, particulas: particulas, musica: musica, voz: voz, fps: fps, limite60: limite60 })) } catch (e) {}
         }
         onCalidadChanged: guardar()
         onResolucionChanged: guardar()
@@ -196,6 +198,7 @@ Window {
         onSonidoChanged: guardar()
         onSombrasChanged: guardar()
         onReflejosChanged: guardar()
+        onAmbienteChanged: guardar()
         onParticulasChanged: guardar()
         onMusicaChanged: guardar()
         onVozChanged: guardar()
@@ -336,6 +339,7 @@ Window {
                         onElegir: (i) => ajustes.salidaAudio = i
                     }
                     FilaAjuste { titulo: "Sombras"; opciones: ["Sí", "No"]; elegida: ajustes.sombras ? 0 : 1; onElegir: (i) => ajustes.sombras = (i === 0) }
+                    FilaAjuste { titulo: "Ambiente"; opciones: ["Completo", "Liviano"]; elegida: ajustes.ambiente ? 0 : 1; onElegir: (i) => ajustes.ambiente = (i === 0) }
                     FilaAjuste { titulo: "Reflejos"; opciones: ["Sí", "No"]; elegida: ajustes.reflejos ? 0 : 1; onElegir: (i) => ajustes.reflejos = (i === 0) }
                     FilaAjuste { titulo: "Partículas"; opciones: ["Sí", "No"]; elegida: ajustes.particulas ? 0 : 1; onElegir: (i) => ajustes.particulas = (i === 0) }
                     FilaAjuste { titulo: "Música"; opciones: ["Sí", "No"]; elegida: ajustes.musica ? 0 : 1; onElegir: (i) => ajustes.musica = (i === 0) }
@@ -344,7 +348,7 @@ Window {
                     FilaAjuste { titulo: "Mostrar FPS"; opciones: ["Sí", "No"]; elegida: ajustes.fps ? 0 : 1; onElegir: (i) => ajustes.fps = (i === 0) }
                     Text {
                         width: parent.width; wrapMode: Text.WordWrap
-                        text: "Calidad: alta con suavizado de bordes fuerte y sombras finas; media, intermedia; baja, sin suavizado, sombras simples y sin árboles del fondo. Resolución: cuántos píxeles de la pantalla se dibujan en 3D (100 % = la resolución real, más nítido pero más pesado; en el celular conviene 50 %, en la tele 75 o 100 %). Reflejos: los autos reflejan el cielo y la pista (más real, algo más pesado). Sonido: Fluid mezcla todo en una sola salida (más liviano); Anterior usa un reproductor por sonido; No apaga los efectos y la música (la voz va aparte). Con Mostrar FPS se ve la resolución a la que dibuja y el sonido que está usando."
+                        text: "Calidad: alta con suavizado de bordes fuerte y sombras finas; media, intermedia; baja, sin suavizado, sombras simples y sin árboles del fondo. Resolución: cuántos píxeles de la pantalla se dibujan en 3D (100 % = la resolución real, más nítido pero más pesado; en el celular conviene 50 %, en la tele 75 o 100 %). Ambiente (autos): completo, con guardarraíl, gomas, carteles, boxes, banderas, relieve en el piso y hojas en los árboles; liviano, sin eso, para ganar fluidez. Reflejos: los autos reflejan el cielo y la pista (más real, algo más pesado). Sonido: Fluid mezcla todo en una sola salida (más liviano); Anterior usa un reproductor por sonido; No apaga los efectos y la música (la voz va aparte). Con Mostrar FPS se ve la resolución a la que dibuja y el sonido que está usando."
                         color: "#c0c0c0"; font.bold: true; font.pixelSize: w.fs * 0.7
                     }
                     Opcion { texto: "Cerrar"; onClick: w.verAjustes = false }
@@ -381,7 +385,7 @@ Window {
                 Accessible.name: text
             }
             Opcion { texto: "🐎  Carrera de caballos"; detalle: "Pista recta de 1700 m"; onClick: w.elegir("caballos") }
-            Opcion { texto: "🏎  Carrera de autos"; detalle: "3 circuitos: Gálvez, óvalo y recta · día, atardecer, noche o nublado"; onClick: w.verSubAutos = true }
+            Opcion { texto: "🏎  Carrera de autos"; detalle: "3 circuitos: Gálvez, óvalo y recta · día, atardecer, noche, nublado o lluvia"; onClick: w.verSubAutos = true }
             Opcion { texto: "❓  Preguntas"; detalle: "Ruleta de temas · se responde con encuestas de WhatsApp"; onClick: w.verSubPreguntas = true }
             Opcion { texto: "Salir"; onClick: Qt.quit() }
         }
@@ -418,8 +422,8 @@ Window {
                 }
                 FilaEleccion {
                     titulo: "Cielo"
-                    opciones: ["🎲 Aleatorio", "Día", "Atardecer", "Noche", "Nublado"]
-                    detalles: ["Uno distinto en cada carrera", "", "", "", ""]
+                    opciones: ["🎲 Aleatorio", "Día", "Atardecer", "Noche", "Nublado", "Lluvia"]
+                    detalles: ["Uno distinto en cada carrera", "", "", "", "", "Asfalto mojado"]
                     elegida: w.cieloAutos + 1
                     onElegir: (i) => w.cieloAutos = i - 1
                 }

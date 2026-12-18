@@ -2,6 +2,7 @@ import QtQuick
 import QtQml
 import QtQuick3D
 import "circuito.js" as Circuitos
+import "rieles.js" as Rieles
 import "cortes.js" as Cortes
 
 // Carrera de autos: de 12 autos, en cada carrera corren 5 elegidos al azar y en
@@ -90,13 +91,14 @@ Item {
         let a = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         for (let i = a.length - 1; i > 0; i--) { let j = Math.floor(Math.random() * (i + 1)); let t = a[i]; a[i] = a[j]; a[j] = t }
         enCarrera = a.slice(0, nAutos)
-        // día, atardecer, noche o nublado, y el circuito: los elegidos en el menú, o al azar
-        cielo = cieloFijo >= 0 ? cieloFijo : Math.floor(Math.random() * 4)
+        // día, atardecer, noche, nublado o lluvia, y el circuito: los elegidos en el menú, o al azar
+        // (la lluvia es lo más pesado: con el ambiente liviano no sale al azar)
+        cielo = cieloFijo >= 0 ? cieloFijo : Math.floor(Math.random() * (ajustes && !ajustes.ambiente ? 4 : 5))
         nPista = pistaFija >= 0 ? pistaFija : Math.floor(Math.random() * Circuitos.pistas.length)
     }
 
     property string estado: "eligiendo"         // eligiendo, cuenta, carrera, fin
-    property int cielo: 0                       // 0 día, 1 atardecer, 2 noche, 3 nublado (Cielo.qml)
+    property int cielo: 0                       // 0 día, 1 atardecer, 2 noche, 3 nublado, 4 lluvia (Cielo.qml)
     property int cuenta: 3
     property var ss: idxs().map(sInicial)   // avance de la trompa de cada auto (0 = línea de largada; atrás si hay grilla)
     property var vs: nArr(0)
@@ -452,6 +454,8 @@ Item {
         onStatusChanged: if (status === Loader.Error && r.modoSonido === 0) Qt.callLater(function() { r.fluidFallo = true })
     }
     Component.onDestruction: if (fluid) fluid.callar()
+    // ruido de la lluvia (aparte: si falla, la carrera sigue igual)
+    Loader { active: r.cielo === 4 && r.sonidoPedido && r.modoSonido !== 2; source: Qt.resolvedUrl("SonidoLluvia.qml") }
     readonly property real volMusica: !musicaOn ? 0 : (musicaBaja ? 0.08 : ((estado === "carrera" || estado === "cuenta") ? 0.7 : 0.3))
     // Al largar (luz verde), la música baja casi a cero 1,5 s para que el pitido se oiga bien fuerte.
     property bool musicaBaja: false
@@ -630,6 +634,24 @@ Item {
             choqueVista = { x: q.x - h[i].tx * 380 + h[i].tz * 220, z: q.z - h[i].tz * 380 - h[i].tx * 220 }
         }
     }
+    // el que sale de la pista rebota en el guardarraíl (o en las gomas) en vez de atravesarlo
+    function rebotarRiel(c) {
+        if (ajustes && !ajustes.ambiente) return
+        let n = circ.X.length, j = 0, mejor = 1e18
+        for (let k = 0; k < n; k++) {
+            let ex = c.x - circ.X[k], ez = c.z - circ.Z[k], e = ex * ex + ez * ez
+            if (e < mejor) { mejor = e; j = k }
+        }
+        let o = (c.x - circ.X[j]) * circ.TZ[j] - (c.z - circ.Z[j]) * circ.TX[j]      // + = a la izquierda
+        let lado = o >= 0 ? 1 : -1, riel = Rieles.lados[circ.nombre][lado > 0 ? "izq" : "der"][j] || 0
+        if (riel > 0 && circ.abierta && lado < 0) riel += 50 * (nCarriles - 5)
+        if (riel === 0 || Math.abs(o) < riel - 48 || Math.abs(o) > riel + 20) return
+        let nx = lado * circ.TZ[j], nz = -lado * circ.TX[j], vn = c.tx * nx + c.tz * nz
+        if (vn <= 0) return
+        let tx = c.tx - 1.3 * vn * nx, tz = c.tz - 1.3 * vn * nz, m = Math.hypot(tx, tz) || 1
+        c.vel *= Math.max(0.35, 1 - 0.8 * vn)
+        c.tx = tx / m; c.tz = tz / m
+    }
     // física del vuelco. Tres maneras (se sortea), para que no sea siempre igual:
     //  0) de costado: al salir de la pista da una vuelta y media sobre su largo y queda panza arriba
     //  1) trompo: gira sobre sí mismo patinando en el asfalto, y en el pasto vuelca y queda de costado
@@ -647,6 +669,7 @@ Item {
             c.vel = Math.max(0, c.vel - (enPasto ? (c.tipo === 2 ? 430 : 520) : 160) * dt)
             let d = c.vel * dt
             c.x += c.tx * d; c.z += c.tz * d
+            rebotarRiel(c)
             c.rueda += d / radioRueda * 180 / Math.PI
             let listo
             if (c.tipo === 1) {
@@ -1496,6 +1519,15 @@ Item {
             // calidad baja: sin suavizado de bordes; media: MSAA medio (2x); alta: MSAA alto (4x)
             antialiasingMode: r.calidad === 0 ? SceneEnvironment.NoAA : SceneEnvironment.MSAA
             antialiasingQuality: r.calidad === 2 ? SceneEnvironment.High : SceneEnvironment.Medium
+            // bruma a lo lejos, del color del horizonte de cada cielo (más cerrada con lluvia)
+            fog: Fog {
+                enabled: true
+                color: cieloEsc.bruma
+                density: r.cielo === 4 ? 0.92 : 0.8
+                depthEnabled: true
+                depthNear: r.cielo === 4 ? 700 : 1800
+                depthFar: r.cielo === 4 ? 6000 : 9000
+            }
         }
 
         // Cámara única en perspectiva: alta, del lado sur, sigue al grupo (como un helicóptero).
@@ -1513,7 +1545,7 @@ Item {
         }
 
         // cielo al azar en cada carrera, centrado en la cámara; las luces cambian con él
-        Cielo { id: cieloEsc; tipo: r.cielo; radio: 8400; position: camara.position }
+        Cielo { id: cieloEsc; autos: true; tipo: r.cielo; radio: 8400; position: camara.position }
         // sol (o luna) con sombras
         DirectionalLight {
             eulerRotation.x: cieloEsc.solAltura; eulerRotation.y: cieloEsc.solGiro
@@ -1529,72 +1561,8 @@ Item {
         DirectionalLight { eulerRotation.x: -25; eulerRotation.y: 120; color: cieloEsc.rellenoColor; brightness: cieloEsc.rellenoBrillo
                            ambientColor: Qt.rgba(0.11, 0.11, 0.11, 1) }
 
-        // pasto (textura repetida en espejo, así no se notan las uniones; una baldosa = 80 unidades)
-        Model {
-            source: "#Rectangle"; eulerRotation.x: -90; y: -0.5
-            scale: Qt.vector3d(r.circ.suelo / 100, r.circ.suelo / 100, 1)
-            materials: PrincipledMaterial {
-                baseColor: "#d8d8d8"
-                baseColorMap: Texture {
-                    source: Qt.resolvedUrl("suelo/pasto.jpg")
-                    tilingModeHorizontal: Texture.MirroredRepeat
-                    tilingModeVertical: Texture.MirroredRepeat
-                    scaleU: r.circ.suelo / 80
-                    scaleV: r.circ.suelo / 80
-                    generateMipmaps: true
-                    mipFilter: Texture.Linear
-                }
-                roughness: 1
-            }
-        }
-        // asfalto del circuito (ver herramientas/circuito.py)
-        Model {
-            source: Qt.resolvedUrl("pista/" + r.circ.nombre + (r.circ.abierta ? "/c" + r.nCarriles : "") + "/asfalto.mesh")
-            materials: PrincipledMaterial {
-                baseColorMap: Texture {
-                    source: Qt.resolvedUrl("pista/asfalto.jpg")
-                    tilingModeHorizontal: Texture.Repeat
-                    tilingModeVertical: Texture.Repeat
-                    generateMipmaps: true
-                    mipFilter: Texture.Linear
-                }
-                roughness: 0.95
-                cullMode: Material.NoCulling
-            }
-        }
-        // líneas de los carriles
-        Model {
-            source: Qt.resolvedUrl("pista/" + r.circ.nombre + (r.circ.abierta ? "/c" + r.nCarriles : "") + "/lineas.mesh")
-            materials: PrincipledMaterial { baseColor: "#f0f0e8"; roughness: 1; cullMode: Material.NoCulling }
-        }
-        // pianos rojos y blancos a los dos costados
-        Model {
-            source: Qt.resolvedUrl("pista/" + r.circ.nombre + (r.circ.abierta ? "/c" + r.nCarriles : "") + "/pianos.mesh")
-            materials: PrincipledMaterial {
-                baseColorMap: Texture {
-                    source: Qt.resolvedUrl("pista/piano.png")
-                    tilingModeHorizontal: Texture.Repeat
-                    tilingModeVertical: Texture.Repeat
-                    magFilter: Texture.Nearest
-                }
-                roughness: 0.8
-                cullMode: Material.NoCulling
-            }
-        }
-        // línea de largada y llegada a cuadros
-        Model {
-            source: Qt.resolvedUrl("pista/" + r.circ.nombre + (r.circ.abierta ? "/c" + r.nCarriles : "") + "/llegada.mesh")
-            materials: PrincipledMaterial {
-                baseColorMap: Texture {
-                    source: Qt.resolvedUrl("pista/cuadros.png")
-                    tilingModeHorizontal: Texture.Repeat
-                    tilingModeVertical: Texture.Repeat
-                    magFilter: Texture.Nearest
-                }
-                roughness: 1
-                cullMode: Material.NoCulling
-            }
-        }
+        // pasto, asfalto, pianos, gradas, árboles, torres, lluvia…
+        Autodromo { carrera: r; entorno: r.cielo === 4 ? cieloEsc.entorno : null }
         // grilla de largada: un recuadro blanco detrás de cada auto (con más de 5: en filas)
         Repeater3D {
             model: r.nAutos
@@ -1612,72 +1580,6 @@ Item {
                         materials: PrincipledMaterial { baseColor: "white"; roughness: 1 } }
             }
         }
-        // arco de llegada (x = hacia la izquierda de la pista)
-        Node {
-            readonly property var p: r.punto(r.circ.meta)
-            x: p.x; z: p.z
-            eulerRotation.y: Math.atan2(p.tx, p.tz) * 180 / Math.PI
-            Model { source: "#Cube"; x: r.centroCarriles - r.medioAncho - 26; y: 70; scale: Qt.vector3d(0.06, 1.4, 0.06); materials: PrincipledMaterial { baseColor: "white" } }
-            Model { source: "#Cube"; x: r.centroCarriles + r.medioAncho + 26; y: 70; scale: Qt.vector3d(0.06, 1.4, 0.06); materials: PrincipledMaterial { baseColor: "white" } }
-            Model { source: "#Cube"; x: r.centroCarriles; y: 140; scale: Qt.vector3d((2 * r.medioAncho + 58) / 100, 0.18, 0.06); materials: PrincipledMaterial { baseColor: "#d03030" } }
-        }
-        // torres de luz alrededor
-        Repeater3D {
-            model: circ.torres.length
-            delegate: Node {
-                required property int index
-                x: circ.torres[index][0]; z: circ.torres[index][1]
-                Model { source: "#Cube"; y: 120; scale: Qt.vector3d(0.08, 2.4, 0.08); materials: PrincipledMaterial { baseColor: "#9098a0"; roughness: 0.6 } }
-                Model { source: "#Cube"; y: 245; scale: Qt.vector3d(0.4, 0.18, 0.4)
-                        materials: PrincipledMaterial { baseColor: "#fffbe0"; emissiveFactor: Qt.vector3d(0.9, 0.9, 0.8) } }
-            }
-        }
-
-        // ---------- Gradas con público (a la izquierda de la recta principal) ----------
-        Model {
-            source: Qt.resolvedUrl("pista/" + r.circ.nombre + "/gradas.mesh")
-            castsShadows: false
-            materials: PrincipledMaterial { baseColor: "#848992"; roughness: 0.9; cullMode: Material.NoCulling }
-        }
-        Model {
-            source: Qt.resolvedUrl("pista/" + r.circ.nombre + "/techo.mesh")
-            castsShadows: false
-            materials: PrincipledMaterial { baseColor: "#b03030"; roughness: 0.7; cullMode: Material.NoCulling }
-        }
-        // columnas del techo
-        Repeater3D {
-            model: 9
-            delegate: Model {
-                required property int index
-                readonly property var p: r.punto(r.circ.meta - 700 + 200 * index)
-                source: "#Cube"; x: p.x + p.tz * (r.bordeIzq + 45); y: 80; z: p.z - p.tx * (r.bordeIzq + 45)
-                scale: Qt.vector3d(0.04, 1.6, 0.04)
-                materials: PrincipledMaterial { baseColor: "white"; roughness: 0.6 }
-            }
-        }
-        // público: personas sentadas mirando la carrera (cuerpo, cabeza y pelo de cada una, con
-        // colores distintos), generadas con herramientas/personas.py. FileInstancing dibuja todas de una vez.
-        Node {
-            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_abajo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + r.circ.nombre + "_cuerpos_abajo.xml") }
-                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.85; cullMode: Material.NoCulling } }
-            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_arriba.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + r.circ.nombre + "_cuerpos_arriba.xml") }
-                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.85; cullMode: Material.NoCulling } }
-            Model { castsShadows: false; source: Qt.resolvedUrl("gente/cabeza.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + r.circ.nombre + "_cabezas.xml") }
-                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.6; cullMode: Material.NoCulling } }
-            Model { castsShadows: false; source: Qt.resolvedUrl("gente/pelo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + r.circ.nombre + "_pelos.xml") }
-                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
-        }
-        // árboles del fondo (tronco y copa redonda o de pino); en calidad baja no se dibujan
-        Node {
-            visible: r.calidad > 0
-            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/tronco.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_" + r.circ.nombre + "_troncos.xml") }
-                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.95 } }
-            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/copa.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_" + r.circ.nombre + "_copas.xml") }
-                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
-            Model { castsShadows: false; source: Qt.resolvedUrl("fondo/pino.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("fondo/autos_" + r.circ.nombre + "_pinos.xml") }
-                    materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
-        }
-
         // humo de las gomas y chispas (si el módulo de partículas no está, no se carga y no pasa nada)
         Loader3D {
             active: r.ajustes ? r.ajustes.particulas : true
@@ -1712,8 +1614,10 @@ Item {
                     // (Qt corre el modelo hacia abajo lo que mide el pivote: se compensa con los 17)
                     y: 17 + (lugar.c ? lugar.c.y + Math.max(0, m.techo - 34) * (1 - Math.cos((lugar.c.roll + lugar.c.pitch) * Math.PI / 180)) / 2 : 0)
                     // faros: fuertes de noche, medianos al atardecer, suaves de día (apagados si volcó)
-                    faros: lugar.c ? 0 : [0.25, 0.6, 1, 0.35][r.cielo]
-                    luzReal: r.calidad === 2          // alta: SpotLight (luz baja); media y baja: haces en el piso
+                    faros: lugar.c ? 0 : [0.25, 0.6, 1, 0.35, 0.7][r.cielo]
+                    // alta: SpotLight (luz baja); media, baja y con lluvia: haces en el piso
+                    luzReal: r.calidad === 2 && r.cielo !== 4
+                    mojado: r.cielo === 4
                     entorno: !r.ajustes || r.ajustes.reflejos ? cieloEsc.entorno : null
                     numero: r.enCarrera[lugar.index]
                     color: r.colores[r.enCarrera[lugar.index] - 1]
