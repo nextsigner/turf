@@ -66,21 +66,48 @@ Window {
     }
     property int vueltasAutos: 2        // submenú de autos: 2 a 5 (Gálvez y óvalo)   // submenú de autos: que siempre vuelque alguno (Gálvez y óvalo)
 
+    // Carga en 3 pasos, con la pantalla "Cargando" encima. Mientras se crea el juego la app no puede
+    // dibujar nada, por eso primero se espera a que esa pantalla ya se vea y recién ahí se empieza.
+    // Se saca cuando el juego ya dibujó sus primeros cuadros (en el primero suben a la placa de
+    // video los modelos y las texturas, que es lo que más tarda).
+    property int faseCarga: 0            // 0 nada, 1 mostrando la pantalla, 2 creando el juego, 3 esperando sus primeros cuadros
+    property int cuadrosCarga: 0
+    onFaseCargaChanged: cuadrosCarga = 0
+    function nombreJuego() { return juego === "autos" ? "Carrera de autos" : (juego === "preguntas" ? "Preguntas" : "Carrera de caballos") }
+    FrameAnimation {
+        running: w.faseCarga === 1 || w.faseCarga === 3
+        onTriggered: {
+            w.cuadrosCarga++
+            if (w.faseCarga === 1 && w.cuadrosCarga >= 4) Qt.callLater(w.empezarCarga)
+            else if (w.faseCarga === 3 && w.cuadrosCarga >= 5) w.faseCarga = 0
+        }
+    }
+    // por si la pantalla no avisa los cuadros: se sigue igual
+    Timer { interval: 700; running: w.faseCarga === 1; onTriggered: w.empezarCarga() }
+    Timer { interval: 15000; running: w.faseCarga === 3; onTriggered: w.faseCarga = 0 }
+
     function cargar() {
         errorCarga = ""
         if (app) { app.destroy(); app = null }
-        comp = Qt.createComponent(archivo())
+        faseCarga = 1
+    }
+    function empezarCarga() {
+        if (faseCarga !== 1) return
+        faseCarga = 2
+        comp = Qt.createComponent(archivo(), Component.Asynchronous)
         if (comp.status === Component.Loading) comp.statusChanged.connect(crear)
         else crear()
     }
     function crear() {
         let c = comp
-        if (!c || c.status === Component.Loading) return
+        if (faseCarga !== 2 || !c || c.status === Component.Loading) return
         if (c.status === Component.Error) {
+            faseCarga = 0
             errorCarga = "Error al compilar " + archivo() + ":\n\n" + c.errorString()
             return
         }
         if (c.status !== Component.Ready) {
+            faseCarga = 0
             errorCarga = archivo() + " no quedó lista (estado " + c.status + ")"
             return
         }
@@ -89,16 +116,19 @@ Window {
         if (juego === "autos") { props.pistaFija = pistaAutos; props.cieloFijo = cieloAutos; props.forzarVuelco = forzarVuelco; props.nAutos = cantidadAutos; props.vueltasElegidas = vueltasAutos }
         let o = c.createObject(contenedor, props)
         if (!o) {
+            faseCarga = 0
             errorCarga = "Error al crear " + archivo() + ":\n\n" + c.errorString() + "\n\nMensajes:\n" + mensajes()
             return
         }
         o.volverMenu.connect(w.menu)
         app = o
+        faseCarga = 3
     }
     // vuelve a la pantalla de elegir juego
     function menu() {
         if (app) { app.destroy(); app = null }
         errorCarga = ""
+        faseCarga = 0
         verLog = false
         juego = ""
     }
@@ -532,6 +562,59 @@ Window {
         }
     }
 
+
+    // ---------- Cargando (al elegir un juego, hasta que se ve) ----------
+    Rectangle {
+        visible: w.faseCarga > 0 && w.errorCarga === ""
+        z: 850
+        anchors.fill: parent
+        color: "black"
+        MouseArea { anchors.fill: parent }          // que no se toque lo de atrás
+        Accessible.role: Accessible.StaticText
+        Accessible.name: "Cargando " + w.nombreJuego() + ". Esperá un momento."
+        Column {
+            anchors.centerIn: parent
+            width: parent.width - w.fs * 2
+            spacing: w.fs * 1.4
+            Text {
+                width: parent.width; horizontalAlignment: Text.AlignHCenter
+                text: w.juego === "autos" ? "🏎" : (w.juego === "preguntas" ? "❓" : "🐎")
+                font.pixelSize: w.fs * 5
+                Accessible.ignored: true
+            }
+            Text {
+                width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                text: "Cargando…"
+                color: "#ffd040"; font.bold: true; font.pixelSize: w.fs * 3
+                Accessible.ignored: true
+            }
+            Text {
+                width: parent.width; horizontalAlignment: Text.AlignHCenter; wrapMode: Text.WordWrap
+                text: w.nombreJuego()
+                color: "white"; font.bold: true; font.pixelSize: w.fs * 2
+                Accessible.ignored: true
+            }
+            // rueda de puntos: con RotationAnimator la mueve el hilo que dibuja, así sigue girando
+            // aunque la app esté ocupada creando el juego
+            Item {
+                id: rueda
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: w.fs * 5; height: width
+                Repeater {
+                    model: 8
+                    delegate: Rectangle {
+                        required property int index
+                        readonly property real ang: index * Math.PI / 4
+                        width: w.fs * 0.9; height: width; radius: width / 2
+                        color: "white"; opacity: 0.15 + 0.85 * index / 7
+                        x: rueda.width / 2 + Math.cos(ang) * w.fs * 2 - width / 2
+                        y: rueda.height / 2 + Math.sin(ang) * w.fs * 2 - height / 2
+                    }
+                }
+                RotationAnimator on rotation { from: 0; to: 360; duration: 1100; loops: Animation.Infinite; running: w.faseCarga > 0 }
+            }
+        }
+    }
 
     // ---------- Vincular WhatsApp: QR grande en el medio (o código con el número) ----------
     Rectangle {

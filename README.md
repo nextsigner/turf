@@ -196,7 +196,8 @@ El **engranaje ⚙** de arriba a la derecha abre los ajustes, que quedan guardad
 
 ## Cómo está hecho
 
-- `main.qml`: el menú (¿caballos o autos?), la carga del juego elegido y la vinculación de
+- `main.qml`: el menú (¿caballos o autos?), la carga del juego elegido (con la pantalla
+  "Cargando" hasta que el juego dibuja sus primeros cuadros) y la vinculación de
   WhatsApp (el QR); si algo falla, muestra el error para copiarlo.
 - `WhatsApp.qml`: arranca wabot (el puente de WhatsApp de Runik, en `127.0.0.1:8081`),
   elige el grupo, manda las encuestas y recibe los votos. Vive en `main.qml`, así sigue igual
