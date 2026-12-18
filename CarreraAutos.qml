@@ -1617,7 +1617,6 @@ Item {
                     faros: lugar.c ? 0 : [0.25, 0.6, 1, 0.35, 0.7][r.cielo]
                     // alta: SpotLight (luz baja); media, baja y con lluvia: haces en el piso
                     luzReal: r.calidad === 2 && r.cielo !== 4
-                    mojado: r.cielo === 4
                     entorno: !r.ajustes || r.ajustes.reflejos ? cieloEsc.entorno : null
                     numero: r.enCarrera[lugar.index]
                     color: r.colores[r.enCarrera[lugar.index] - 1]
