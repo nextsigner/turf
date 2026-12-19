@@ -31,7 +31,6 @@ Node {
 
     // lo que refleja la chapa (Cielo.entorno), o null sin reflejos (Ajustes › Reflejos)
     property Texture entorno: null
-    readonly property bool conReflejos: entorno !== null
 
     readonly property var orden: ["auto1", "auto2", "auto3", "auto4"]
     readonly property string modelo: orden[(numero - 1) % 4]
@@ -49,33 +48,64 @@ Node {
     })
     readonly property var m: medidas[modelo]
 
-    // la textura del modelo; la óptica de los faros (blanco cálido) y las luces traseras (rojo)
-    // brillan al atardecer y de noche con la textura de luces del modelo (negra en todo lo demás)
-    PrincipledMaterial {
-        id: pintura
-        baseColorMap: Texture { source: Qt.resolvedUrl("auto/pintura" + a.numero + ".jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
-        // con reflejos: la chapa, los vidrios y las llantas reflejan el cielo y la pista. Solo en este
-        // material (no en toda la escena), así el resto del juego se ve igual y no pesa más
-        lightProbe: a.entorno
-        // relieve fino (mapa de normales) y rugosidad como la hizo Meshy (canal verde, como en glTF);
-        // el metal (canal azul) solo con reflejos: sin ellos las partes metálicas se verían negras
-        normalMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/normal.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
-        roughnessMap: Texture { id: texMr; source: Qt.resolvedUrl("auto/" + a.modelo + "/mr.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
-        roughnessChannel: Material.G
-        metalnessMap: a.conReflejos ? texMr : null
-        metalnessChannel: Material.B
-        emissiveMap: Texture { source: Qt.resolvedUrl("auto/" + a.modelo + "/luces.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
-        // de día y nublado apagadas; al atardecer y de noche prendidas (como los haces en el piso)
-        readonly property real luz: (a.faros > 0.5 ? 0.6 + a.faros * 1.4 : 0) + a.brillo
-        emissiveFactor: Qt.vector3d(luz, luz, luz)
-        roughness: 1          // (multiplica al mapa)
-        metalness: a.conReflejos ? 1 : 0.1      // (multiplica al mapa)
-        // barniz: con reflejos, una capa entera y casi espejo sobre la pintura (y la pintura de abajo
-        // brilla menos, para no reflejar dos veces lo mismo)
-        specularAmount: a.conReflejos ? 0.25 : 1
-        clearcoatAmount: a.conReflejos ? 1 : 0.4
-        clearcoatRoughnessAmount: a.conReflejos ? 0.03 : 0.15
-        cullMode: Material.NoCulling
+    // nivel de detalle: 0 completo (unos 52.000 triángulos, textura de 2048 y relieve), 1 medio (9.000,
+    // textura de 1024) y 2 lejos (2.600). En la carrera va 1 o 2; el 0 es para verlo de cerca.
+    property int nivel: 1
+    readonly property string carpeta: "auto/" + modelo + "/"
+    // la óptica de los faros (blanco cálido) y las luces traseras (rojo) brillan al atardecer y de
+    // noche con la textura de luces del modelo (negra en todo lo demás); de día y nublado, apagadas
+    readonly property real luzPropia: (faros > 0.5 ? 0.6 + faros * 1.4 : 0) + brillo
+    Texture { id: texColor; source: Qt.resolvedUrl("auto/pintura" + a.numero + ".jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
+    Texture { id: texNormal; source: Qt.resolvedUrl(a.carpeta + "normal.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
+    Texture { id: texMr; source: Qt.resolvedUrl(a.carpeta + "mr.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
+    Texture { id: texLuces; source: Qt.resolvedUrl(a.carpeta + "luces.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
+    Texture { id: texColorL; source: Qt.resolvedUrl("auto/pintura" + a.numero + "_l.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
+    Texture { id: texMrL; source: Qt.resolvedUrl(a.carpeta + "mr_l.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
+    Texture { id: texLucesL; source: Qt.resolvedUrl(a.carpeta + "luces_l.jpg"); generateMipmaps: true; mipFilter: Texture.Linear }
+    PinturaAuto { id: pintura; baseColorMap: texColor; normalMap: texNormal; mapaMr: texMr; emissiveMap: texLuces; entorno: a.entorno; luz: a.luzPropia }
+    PinturaAuto { id: pinturaRueda; baseColorMap: texColor; normalMap: texNormal; mapaMr: texMr; entorno: a.entorno; barniz: false }
+    PinturaAuto { id: pinturaL; baseColorMap: texColorL; mapaMr: texMrL; emissiveMap: texLucesL; entorno: a.entorno; luz: a.luzPropia }
+    PinturaAuto { id: pinturaRuedaL; baseColorMap: texColorL; mapaMr: texMrL; entorno: a.entorno; barniz: false }
+
+    // sombra de contacto: oscurece el piso justo debajo del auto y alrededor de las gomas
+    property bool volcado: false
+    Model {
+        visible: !a.volcado
+        source: "#Rectangle"
+        y: 0.55
+        eulerRotation.x: -90
+        scale: Qt.vector3d(0.72, 1.44, 1)
+        castsShadows: false
+        receivesShadows: false
+        materials: PrincipledMaterial {
+            lighting: PrincipledMaterial.NoLighting
+            alphaMode: PrincipledMaterial.Blend
+            baseColorMap: Texture { source: Qt.resolvedUrl(a.carpeta + "sombra.png") }
+            depthDrawMode: Material.NeverDepthDraw
+        }
+    }
+
+    // resplandor de los faros (en la toma del ganador): mira siempre a la cámara
+    property bool resplandor: false
+    property real giroCamara: 0              // giro de la cámara menos el del auto
+    Repeater3D {
+        model: 2
+        delegate: Model {
+            required property int index
+            visible: a.resplandor && a.faros > 0.5
+            source: "#Rectangle"
+            x: (index === 0 ? 1 : -1) * a.m.faroX; y: a.m.faroY; z: a.m.punta - 1
+            eulerRotation.y: a.giroCamara
+            scale: Qt.vector3d(0.3, 0.3, 1)
+            castsShadows: false
+            receivesShadows: false
+            materials: PrincipledMaterial {
+                lighting: PrincipledMaterial.NoLighting
+                blendMode: PrincipledMaterial.Screen
+                baseColorMap: Texture { source: Qt.resolvedUrl("pista/halo.png") }
+                depthDrawMode: Material.NeverDepthDraw
+            }
+        }
     }
 
     // calidad alta: luz baja de verdad. Una SpotLight ancha y muy brillante, metida un poco hacia
@@ -133,7 +163,9 @@ Node {
         cullMode: Material.NoCulling
     }
 
-    Model { source: Qt.resolvedUrl("auto/" + a.modelo + "/carroceria.mesh"); materials: [pintura] }
+    Model { visible: a.nivel === 0; source: Qt.resolvedUrl(a.carpeta + "carroceria.mesh"); materials: [pintura] }
+    Model { visible: a.nivel === 1; source: Qt.resolvedUrl(a.carpeta + "carroceria_medio.mesh"); materials: [pinturaL] }
+    Model { visible: a.nivel === 2; source: Qt.resolvedUrl(a.carpeta + "carroceria_lejos.mesh"); materials: [pinturaL] }
 
     // carteles con el número: en las dos puertas
     Model { source: "#Rectangle"; x: a.m.puerta; y: a.m.puertaY; z: -2; eulerRotation.y: 90; scale: Qt.vector3d(0.11, 0.11, 1); materials: [cartel] }
@@ -149,7 +181,9 @@ Node {
             eulerRotation.y: index < 2 ? a.direccion : 0
             Node {
                 eulerRotation.x: a.giro
-                Model { source: Qt.resolvedUrl("auto/" + a.modelo + "/rueda" + index + ".mesh"); materials: [pintura] }
+                Model { visible: a.nivel === 0; source: Qt.resolvedUrl(a.carpeta + "rueda" + index + ".mesh"); materials: [pinturaRueda] }
+                // la liviana es una sola para las 4: en el lado derecho va dada vuelta
+                Model { visible: a.nivel > 0; source: Qt.resolvedUrl(a.carpeta + "rueda_l.mesh"); eulerRotation.y: index % 2 ? 180 : 0; materials: [pinturaRuedaL] }
             }
         }
     }

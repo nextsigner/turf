@@ -76,6 +76,13 @@ def cuerpo(brazosArriba):
     return partes
 
 
+def cuerpoLiviano(brazosArriba):
+    """para verlas de lejos (durante la carrera): la quinta parte de triángulos"""
+    t = cilindro((0, 0.02, 0), (0, 0.62, 0), 0.15, 0.13, 5); partes = [(t[0] * [1.15, 1, 0.75], t[1]), caja((0, 0.04, 0.2), (0.32, 0.13, 0.46)), caja((0, -0.2, 0.4), (0.3, 0.45, 0.12))]
+    if brazosArriba: partes += [cilindro((s * 0.18, 0.5, 0), (s * 0.3, 1.05, 0.06), 0.05, 0.045, 3, False) for s in (-1, 1)]
+    return partes
+
+
 def cabeza():
     return [esfera((0, 0.75, 0.01), 0.11, 8, 5, (0.9, 1.05, 1))]
 
@@ -105,6 +112,10 @@ def generarMallas():
     guardarMalla('gente/cuerpo_arriba.mesh', cuerpo(True))
     guardarMalla('gente/cabeza.mesh', cabeza())
     guardarMalla('gente/pelo.mesh', pelo())
+    guardarMalla('gente/cuerpo_abajo_l.mesh', cuerpoLiviano(False))
+    guardarMalla('gente/cuerpo_arriba_l.mesh', cuerpoLiviano(True))
+    guardarMalla('gente/cabeza_l.mesh', [esfera((0, 0.75, 0.01), 0.115, 5, 3, (0.9, 1.05, 1))])
+    guardarMalla('gente/pelo_l.mesh', [esfera((0, 0.775, -0.008), 0.125, 5, 2, (0.93, 1.0, 1.02), media=True)])
     guardarMalla('fondo/tronco.mesh', tronco())
     guardarMalla('fondo/copa.mesh', copa())
     guardarMalla('fondo/pino.mesh', pino())

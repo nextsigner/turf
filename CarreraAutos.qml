@@ -320,6 +320,41 @@ Item {
         // se apunta un poco por delante del auto para que quede a la izquierda (el cuadro está a la derecha)
         return vistaHacia(px, 18 + 0.45 * d, pz, q.x + q.tx * 85, 12, q.z + q.tz * 85)
     }
+    // ---------- Toma del ganador ----------
+    // Al terminar baja un telón negro, el ganador aparece parado pasando el arco de llegada, frente a
+    // la tribuna, con el modelo completo, a resolución total y reflejando ese lugar (cielo/podio_*.hdr,
+    // ver herramientas/podio.py); la cámara lo rodea despacio. El telón tapa la carga del modelo.
+    property bool podio: false
+    property real telon: 0
+    property real tPodio: 0
+    readonly property bool hayPodio: estado === "fin" && orden.length > 0 && !chocado[orden[0]]
+    onHayPodioChanged: {
+        if (hayPodio) animPodio.restart()
+        else { animPodio.stop(); podio = false; telon = 0 }
+    }
+    SequentialAnimation {
+        id: animPodio
+        NumberAnimation { target: r; property: "telon"; to: 1; duration: 350 }
+        ScriptAction { script: { r.tPodio = 0; r.podio = true; r.aplicarCamara() } }
+        PauseAnimation { duration: 700 }
+        NumberAnimation { target: r; property: "telon"; to: 0; duration: 900; easing.type: Easing.InOutQuad }
+    }
+    FrameAnimation {
+        running: r.podio
+        onTriggered: { r.tPodio += Math.min(frameTime, 0.1); r.aplicarCamara() }
+    }
+    readonly property var posPodio: {
+        let p = punto(circ.meta + 150), o = 50
+        return { x: p.x + p.tz * o, z: p.z - p.tx * o, tx: p.tx, tz: p.tz, yaw: Math.atan2(p.tx, p.tz) * 180 / Math.PI }
+    }
+    // de adelante y del costado de la pista, con la tribuna y el arco atrás
+    function vistaPodio() {
+        let q = posPodio, a = (42 + 26 * Math.sin(tPodio * 0.17)) * Math.PI / 180, d = width < height ? 235 : 185
+        let fx = Math.cos(a) * q.tx - Math.sin(a) * q.tz, fz = Math.cos(a) * q.tz + Math.sin(a) * q.tx
+        // apunta un poco a la derecha, para que el auto quede a la izquierda (el cuadro está a la derecha)
+        let c = width < height ? 0 : 45
+        return vistaHacia(q.x + fx * d, 27 + 7 * Math.sin(tPodio * 0.11), q.z + fz * d, q.x + fz * c, 14, q.z - fx * c)
+    }
     // a bordo: arriba del techo del auto, mirando hacia adelante por la pista
     function vistaBordo(i) {
         let q = posAuto(i, ss[i]), p = puntoCam(ss[i] + 320)
@@ -409,6 +444,12 @@ Item {
             let w = vistaLibreCalc()
             camSuave = null
             camX = w.x; camY = w.y; camZ = w.z; camYaw = w.yaw; camPitch = w.pitch
+            return
+        }
+        if (podio) {
+            let p = vistaPodio()
+            camSuave = p
+            camX = p.x; camY = p.y; camZ = p.z; camYaw = p.yaw; camPitch = p.pitch
             return
         }
         let v = vistaSeguir(camS, camDist)
@@ -1449,7 +1490,7 @@ Item {
     }
     // al terminar: la cámara va (en 1 segundo, suave) a enfocar al auto ganador
     FrameAnimation {
-        running: r.estado === "fin" && r.camFoco < 0.999
+        running: r.estado === "fin" && r.camFoco < 0.999 && !r.hayPodio      // (si volcaron todos)
         onTriggered: { r.camFoco += (1 - r.camFoco) * Math.min(1, Math.min(frameTime, 0.05) * 3); r.aplicarCamara(Math.min(frameTime, 0.05)) }
     }
 
@@ -1509,16 +1550,18 @@ Item {
         // de la calidad) y se agranda; los textos de encima siguen nítidos. Se multiplica por la
         // densidad de la pantalla: width y height son unidades lógicas, no píxeles.
         readonly property real escalaRes: r.ajustes ? r.ajustes.escalasRes[r.ajustes.resolucion] : 0.5
+        readonly property real escala3d: r.podio ? 1 : escalaRes      // la toma del ganador, siempre al 100 %
         readonly property real densidad: Screen.devicePixelRatio > 0 ? Screen.devicePixelRatio : 1
-        explicitTextureWidth: Math.max(1, Math.round(width * densidad * escalaRes))
-        explicitTextureHeight: Math.max(1, Math.round(height * densidad * escalaRes))
+        explicitTextureWidth: Math.max(1, Math.round(width * densidad * escala3d))
+        explicitTextureHeight: Math.max(1, Math.round(height * densidad * escala3d))
 
         environment: SceneEnvironment {
             clearColor: "#0a1020"
             backgroundMode: SceneEnvironment.Color
             // calidad baja: sin suavizado de bordes; media: MSAA medio (2x); alta: MSAA alto (4x)
-            antialiasingMode: r.calidad === 0 ? SceneEnvironment.NoAA : SceneEnvironment.MSAA
-            antialiasingQuality: r.calidad === 2 ? SceneEnvironment.High : SceneEnvironment.Medium
+            antialiasingMode: r.calidad === 0 && !r.podio ? SceneEnvironment.NoAA : SceneEnvironment.MSAA
+            specularAAEnabled: r.podio
+            antialiasingQuality: r.calidad === 2 || r.podio ? SceneEnvironment.High : SceneEnvironment.Medium
             // bruma a lo lejos, del color del horizonte de cada cielo (más cerrada con lluvia)
             fog: Fog {
                 enabled: true
@@ -1539,7 +1582,7 @@ Item {
             eulerRotation.y: r.camYaw
             eulerRotation.x: r.camPitch
             fieldOfViewOrientation: r.width < r.height ? PerspectiveCamera.Horizontal : PerspectiveCamera.Vertical
-            fieldOfView: r.width < r.height ? 66 : 45
+            fieldOfView: r.podio ? (r.width < r.height ? 36 : 31) : (r.width < r.height ? 66 : 45)      // (ganador: lente más largo)
             clipNear: 5
             clipFar: 9000
         }
@@ -1550,17 +1593,20 @@ Item {
         DirectionalLight {
             eulerRotation.x: cieloEsc.solAltura; eulerRotation.y: cieloEsc.solGiro
             color: cieloEsc.solColor; brightness: cieloEsc.solBrillo
-            castsShadow: r.ajustes ? r.ajustes.sombras : true
+            castsShadow: r.podio || (r.ajustes ? r.ajustes.sombras : true)
             shadowFactor: cieloEsc.sombra
-            shadowMapQuality: r.calidad === 0 ? Light.ShadowMapQualityLow : (r.calidad === 2 ? Light.ShadowMapQualityHigh : Light.ShadowMapQualityMedium)
+            softShadowQuality: r.podio ? Light.PCF16 : Light.PCF4
+            shadowMapQuality: r.podio ? Light.ShadowMapQualityVeryHigh : r.calidad === 0 ? Light.ShadowMapQualityLow : (r.calidad === 2 ? Light.ShadowMapQualityHigh : Light.ShadowMapQualityMedium)
             // la sombra cubre solo hasta un poco más allá del grupo (más nítida y más liviana)
-            shadowMapFar: Math.min(3600, r.camDist + 1200)
+            shadowMapFar: r.podio ? 700 : Math.min(3600, r.camDist + 1200)
             csmNumSplits: 1
         }
         // relleno (y la luz suave de arriba que había antes, ahora como luz ambiente: una luz menos por píxel)
         DirectionalLight { eulerRotation.x: -25; eulerRotation.y: 120; color: cieloEsc.rellenoColor; brightness: cieloEsc.rellenoBrillo
                            ambientColor: Qt.rgba(0.11, 0.11, 0.11, 1) }
 
+        // lo que refleja el ganador (la recta usa el del óvalo: la recta principal es igual)
+        Texture { id: texPodio; source: Qt.resolvedUrl("cielo/podio_" + (r.circ.nombre === "galvez" ? "galvez" : "ovalo") + r.cielo + ".hdr"); mappingMode: Texture.LightProbe }
         // pasto, asfalto, pianos, gradas, árboles, torres, lluvia…
         Autodromo { carrera: r; entorno: r.cielo === 4 ? cieloEsc.entorno : null }
         // grilla de largada: un recuadro blanco detrás de cada auto (con más de 5: en filas)
@@ -1600,7 +1646,11 @@ Item {
             delegate: Node {
                 id: lugar
                 required property int index
-                readonly property var q: r.qs.length === nAutos ? r.qs[index] : r.posAuto(index, r.ss[index])
+                readonly property bool ganador: r.podio && r.orden[0] === index
+                visible: !r.podio || ganador
+                // distancia a la cámara: decide cuánto detalle lleva
+                readonly property real lejos: Math.hypot(q.x - r.camX, q.z - r.camZ, r.camY)
+                readonly property var q: ganador ? r.posPodio : r.qs.length === nAutos ? r.qs[index] : r.posAuto(index, r.ss[index])
                 readonly property var c: r.chocado[index] ? r.chq[index] : null
                 x: q.x
                 z: q.z
@@ -1617,7 +1667,11 @@ Item {
                     faros: lugar.c ? 0 : [0.25, 0.6, 1, 0.35, 0.7][r.cielo]
                     // alta: SpotLight (luz baja); media, baja y con lluvia: haces en el piso
                     luzReal: r.calidad === 2 && r.cielo !== 4
-                    entorno: !r.ajustes || r.ajustes.reflejos ? cieloEsc.entorno : null
+                    nivel: lugar.ganador || (r.vistaLibre && lugar.lejos < 330) ? 0 : (lugar.lejos < 1000 ? 1 : 2)
+                    volcado: lugar.c !== null
+                    resplandor: lugar.ganador
+                    giroCamara: lugar.ganador ? r.camYaw - lugar.q.yaw : 0
+                    entorno: r.ajustes && !r.ajustes.reflejos ? null : (lugar.ganador ? texPodio : cieloEsc.entorno)
                     numero: r.enCarrera[lugar.index]
                     color: r.colores[r.enCarrera[lugar.index] - 1]
                     giro: r.giros[lugar.index]
@@ -1628,6 +1682,9 @@ Item {
             }
         }
     }
+
+    // telón de la toma del ganador (tapa solo la escena: los textos quedan encima)
+    Rectangle { anchors.fill: parent; color: "black"; opacity: r.telon; visible: opacity > 0 }
 
     // gestos de la vista libre (abajo de los textos y botones, que se declaran después)
     Item {

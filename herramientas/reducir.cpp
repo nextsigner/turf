@@ -7,7 +7,7 @@
 // dar vuelta triángulos (ni en 3D ni en la textura), así no aparecen agujeros.
 //
 // Compilar:  g++ -O2 -o herramientas/reducir herramientas/reducir.cpp
-// Uso:       reducir entrada.bin salida.bin triangulos_objetivo
+// Uso:       reducir entrada.bin salida.bin triangulos_objetivo [sinuv]
 // entrada:   uint32 nv, uint32 nf, nv*3 float (pos), nv*2 float (uv), nf*3 uint32
 // salida:    igual (solo los vértices usados)
 #include <cstdio>
@@ -42,6 +42,7 @@ vector<vector<int>> caras;      // posición -> caras (puede tener muertas)
 vector<Q> q;
 vector<int> ver;                // versión por posición
 vector<char> fija, muerta;
+bool sinUV = false;             // sin cuidar la textura (para las versiones livianas, que llevan otra)
 
 static void cruz(const double* a, const double* b, double* c) {
     c[0] = a[1]*b[2]-a[2]*b[1]; c[1] = a[2]*b[0]-a[0]*b[2]; c[2] = a[0]*b[1]-a[1]*b[0];
@@ -110,6 +111,7 @@ static bool valido(int u, int v, vector<pair<int,int>>& mapa) {
         double l0 = sqrt(n0[0]*n0[0]+n0[1]*n0[1]+n0[2]*n0[2]), l1 = sqrt(n1[0]*n1[0]+n1[1]*n1[1]+n1[2]*n1[2]);
         if (l1 < 1e-14) return false;
         if (l0 > 1e-14 && (n0[0]*n1[0]+n0[1]*n1[1]+n0[2]*n1[2]) / (l0*l1) < 0.3) return false;
+        if (sinUV) continue;
         // en la textura: no darse vuelta ni aplastarse
         int ww[3] = {Fw[3*f], Fw[3*f+1], Fw[3*f+2]};
         double a0 = areaUV(ww[0], ww[1], ww[2]); ww[ku] = wv; double a1 = areaUV(ww[0], ww[1], ww[2]);
@@ -121,6 +123,7 @@ static bool valido(int u, int v, vector<pair<int,int>>& mapa) {
 
 int main(int argc, char** argv) {
     if (argc < 4) { fprintf(stderr, "uso: reducir entrada.bin salida.bin triangulos\n"); return 1; }
+    sinUV = argc > 4;
     FILE* fi = fopen(argv[1], "rb"); int objetivo = atoi(argv[3]);
     fread(&nv, 4, 1, fi); fread(&nf, 4, 1, fi);
     P.resize(3*nv); UV.resize(2*nv); vector<unsigned> F(3*nf);

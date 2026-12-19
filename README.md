@@ -247,6 +247,11 @@ El **engranaje ⚙** de arriba a la derecha abre los ajustes, que quedan guardad
   Todos los objetos van en una sola malla con una sola textura, para que pesen poco. El ruido de la
   lluvia: `herramientas/lluvia.py`. Si se cambia un trazado: correr `circuito.py`,
   `ambiente_texturas.py`, `reflejos.py` y `ambiente.py`, en ese orden.
+- Niveles de detalle: en la carrera los autos usan versiones de 9.000 y 2.600 triángulos con su
+  propia textura chica, y el público una versión simple. El modelo completo va solo de cerca y en la
+  toma del ganador (bajo el arco, a resolución total, reflejando la tribuna: `cielo/podio_*.hdr`).
+  Los hace `herramientas/auto_fino.py` (una sola vez, después de `glb_auto.py`) y
+  `herramientas/podio.py`. `herramientas/escena.py` dibuja el circuito en la PC, para probar sin Qt.
 - `herramientas/reflejos.py`: lo que reflejan los autos (`cielo/reflejo0..4.hdr`, uno por cielo):
   el cielo con el sol más fuerte que el blanco, y abajo el asfalto, el pasto y los árboles.
 - `herramientas/personas.py`: las personas de las gradas (sentadas, con ropa, piel y pelo de

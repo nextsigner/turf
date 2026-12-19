@@ -204,16 +204,22 @@ Node {
             }
         }
     }
+    // de lejos, las personas llevan la quinta parte de triángulos (gente/*_l.mesh), y si la tribuna no
+    // está a la vista no se dibuja el público
+    readonly property var pMeta: carrera.punto(circ.meta + 100)
+    readonly property real lejosGradas: Math.hypot(carrera.camX - pMeta.x, carrera.camZ - pMeta.z)
+    readonly property string genteL: carrera.podio || (carrera.vistaLibre && lejosGradas < 350) ? "" : "_l"
     // público: personas sentadas mirando la carrera (cuerpo, cabeza y pelo de cada una, con
     // colores distintos), generadas con herramientas/personas.py. FileInstancing dibuja todas de una vez.
     Node {
-        Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_abajo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + a.circ.nombre + "_cuerpos_abajo.xml") }
+        visible: a.lejosGradas < 4200
+        Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_abajo" + a.genteL + ".mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + a.circ.nombre + "_cuerpos_abajo.xml") }
                 materials: PrincipledMaterial { baseColor: "white"; roughness: 0.85; cullMode: Material.NoCulling } }
-        Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_arriba.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + a.circ.nombre + "_cuerpos_arriba.xml") }
+        Model { castsShadows: false; source: Qt.resolvedUrl("gente/cuerpo_arriba" + a.genteL + ".mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + a.circ.nombre + "_cuerpos_arriba.xml") }
                 materials: PrincipledMaterial { baseColor: "white"; roughness: 0.85; cullMode: Material.NoCulling } }
-        Model { castsShadows: false; source: Qt.resolvedUrl("gente/cabeza.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + a.circ.nombre + "_cabezas.xml") }
+        Model { castsShadows: false; source: Qt.resolvedUrl("gente/cabeza" + a.genteL + ".mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + a.circ.nombre + "_cabezas.xml") }
                 materials: PrincipledMaterial { baseColor: "white"; roughness: 0.6; cullMode: Material.NoCulling } }
-        Model { castsShadows: false; source: Qt.resolvedUrl("gente/pelo.mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + a.circ.nombre + "_pelos.xml") }
+        Model { castsShadows: false; source: Qt.resolvedUrl("gente/pelo" + a.genteL + ".mesh"); instancing: FileInstancing { source: Qt.resolvedUrl("gradas/autos_" + a.circ.nombre + "_pelos.xml") }
                 materials: PrincipledMaterial { baseColor: "white"; roughness: 0.9; cullMode: Material.NoCulling } }
     }
 
