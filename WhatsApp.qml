@@ -26,6 +26,8 @@ Item {
     property string numero: ""
     property string version: ""                 // versión de wabot (la del APK de Runik)
     readonly property bool puedeBorrar: version !== "" && version !== "1.0"
+    // ocultar en la encuesta quién votó cada opción: wabot 1.4
+    readonly property bool puedeOcultar: { let v = version.split(".").map(Number); return v[0] > 1 || (v[0] === 1 && v[1] >= 4) }
     property string problema: ""                // último problema al mandar o borrar (se muestra en pantalla)
     property string error: ""
     property string grupo: ""                   // id del grupo (…@g.us)
@@ -243,11 +245,12 @@ Item {
     }
     property var cola: []
     property bool mandando: false
-    function encuesta(pregunta, opciones, cb) {
+    // ocultar: que WhatsApp no muestre quién votó cada opción (con un wabot viejo se ven igual)
+    function encuesta(pregunta, opciones, cb, ocultar) {
         if (grupo === "") return
         let c = cola.slice()
         let chat = grupo
-        c.push({ ruta: "/encuesta", cuerpo: { chat: chat, pregunta: pregunta, opciones: opciones, maximo: 1 },
+        c.push({ ruta: "/encuesta", cuerpo: { chat: chat, pregunta: pregunta, opciones: opciones, maximo: 1, ocultar: ocultar === true },
                  cb: function(id) {
                      let l = wa.enviadas.slice(); l.push({ chat: chat, id: id }); wa.enviadas = l
                      wa.guardarEnviadas()

@@ -163,6 +163,7 @@ Window {
         property bool particulas: true
         property bool musica: true
         property bool voz: true
+        property bool votosOcultos: true  // Preguntas: encuesta de WhatsApp sin los nombres (submenú de Preguntas)
         property bool fps: false         // contador de cuadros por segundo arriba a la izquierda
         property bool limite60: true     // pedirle a Runik la pantalla a 60 Hz (cuadros más parejos)
         property bool cargados: false
@@ -181,6 +182,7 @@ Window {
                     if (d.particulas !== undefined) particulas = d.particulas
                     if (d.musica !== undefined) musica = d.musica
                     if (d.voz !== undefined) voz = d.voz
+                    if (d.votosOcultos !== undefined) votosOcultos = d.votosOcultos
                     if (d.fps !== undefined) fps = d.fps
                     if (d.limite60 !== undefined) limite60 = d.limite60
                 }
@@ -190,7 +192,7 @@ Window {
         }
         function guardar() {
             if (!cargados) return
-            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, resolucion: resolucion, salidaAudio: salidaAudio, sonido: sonido, sombras: sombras, reflejos: reflejos, ambiente: ambiente, particulas: particulas, musica: musica, voz: voz, fps: fps, limite60: limite60 })) } catch (e) {}
+            try { unik.setFile(archivo(), JSON.stringify({ calidad: calidad, resolucion: resolucion, salidaAudio: salidaAudio, sonido: sonido, sombras: sombras, reflejos: reflejos, ambiente: ambiente, particulas: particulas, musica: musica, voz: voz, votosOcultos: votosOcultos, fps: fps, limite60: limite60 })) } catch (e) {}
         }
         onCalidadChanged: guardar()
         onResolucionChanged: guardar()
@@ -202,6 +204,7 @@ Window {
         onParticulasChanged: guardar()
         onMusicaChanged: guardar()
         onVozChanged: guardar()
+        onVotosOcultosChanged: guardar()
         onFpsChanged: guardar()
         onLimite60Changed: { guardar(); aplicarLimite() }
         // dispositivo.limitarFps viene de Runik (desde dic 2026); si esta versión no lo trae, no hace nada
@@ -555,6 +558,51 @@ Window {
                     text: "Tildá al menos un tema para jugar"
                     color: "#ff8060"; font.bold: true; font.pixelSize: w.fs
                     Accessible.role: Accessible.StaticText; Accessible.name: text
+                }
+                // casilla con tilde: encuesta sin nombres
+                Rectangle {
+                    width: parent.width
+                    height: filaOcultos.implicitHeight + w.fs
+                    color: "black"; border.color: "white"; border.width: 2; radius: w.fs * 0.4
+                    Row {
+                        id: filaOcultos
+                        x: w.fs * 0.6; anchors.verticalCenter: parent.verticalCenter
+                        spacing: w.fs * 0.6
+                        Rectangle {
+                            width: w.fs * 1.8; height: width
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: "black"; border.color: ajustes.votosOcultos ? "#ffd040" : "white"; border.width: 3; radius: w.fs * 0.25
+                            Text {
+                                anchors.centerIn: parent
+                                text: "✔"; visible: ajustes.votosOcultos
+                                color: "#ffd040"; font.bold: true; font.pixelSize: w.fs * 1.4
+                            }
+                        }
+                        Column {
+                            width: colPreg.width - w.fs * 3.6
+                            anchors.verticalCenter: parent.verticalCenter
+                            Text {
+                                width: parent.width; wrapMode: Text.WordWrap
+                                text: "Encuesta sin nombres"
+                                color: ajustes.votosOcultos ? "#ffd040" : "white"; font.bold: true; font.pixelSize: w.fs * 1.3
+                            }
+                            Text {
+                                id: detalleOcultos
+                                width: parent.width; wrapMode: Text.WordWrap
+                                text: ajustes.votosOcultos && wa.version !== "" && !wa.puedeOcultar
+                                      ? "Este Runik todavía muestra los nombres: actualizá el APK (wabot 1.4)"
+                                      : "En WhatsApp no se ve quién votó cada opción"
+                                color: "white"; font.bold: true; font.pixelSize: w.fs
+                            }
+                        }
+                    }
+                    MouseArea { anchors.fill: parent; onClicked: ajustes.votosOcultos = !ajustes.votosOcultos }
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.name: "Encuesta sin nombres. " + detalleOcultos.text
+                    Accessible.checkable: true
+                    Accessible.checked: ajustes.votosOcultos
+                    Accessible.onPressAction: ajustes.votosOcultos = !ajustes.votosOcultos
+                    Accessible.onToggleAction: ajustes.votosOcultos = !ajustes.votosOcultos
                 }
                 Opcion {
                     texto: "▶  Jugar"

@@ -77,6 +77,9 @@ Item {
         return v.length > 0 ? Math.min.apply(null, v) : fichasInicio
     }
     function apuestaDe(n) { return Math.min(apuesta, fichasDe(n)) }
+    // Los votos son secretos hasta que se cierra la votación (no cuando votaron todos: en esos
+    // 5 segundos todavía se puede cambiar). Mientras tanto solo se ve quién ya votó.
+    readonly property bool votosALaVista: estado === "respuesta" || estado === "fin"
     function votaron(i) { return enLinea.filter(n => votos[n] === i) }
     function foto(n) { return wa && wa.fotoUrl ? wa.fotoUrl(n) : "" }
 
@@ -136,7 +139,8 @@ Item {
         ops.push("Paso")
         opcionesEncuesta = ops
         wa.encuesta(("Pregunta " + n + " · " + tema + ": " + pregunta).substring(0, 250), ops,
-                    function(id) { if (r.numeroPregunta === n) r.encuestaId = id })
+                    function(id) { if (r.numeroPregunta === n) r.encuestaId = id },
+                    !ajustes || ajustes.votosOcultos)
     }
     function anotar(n) {
         if (enLinea.indexOf(n) >= 0) return
@@ -433,7 +437,7 @@ Item {
                     Celda { ancho: tj.c1; texto: fichas <= 0 ? "Afuera" : String(fichas); color2: fichas <= 0 ? "#ff6060" : "white" }
                     Celda {
                         ancho: tj.c2
-                        texto: voto === undefined ? "—" : (voto === 4 ? "Paso" : r.letras[voto])
+                        texto: voto === undefined ? "—" : !r.votosALaVista ? "✔" : (voto === 4 ? "Paso" : r.letras[voto])
                         color2: (r.estado === "respuesta" || r.estado === "fin") && voto !== undefined && voto < 4
                                 ? (voto === r.correcta ? "#80ff80" : "#ff6060") : "white"
                     }
@@ -601,7 +605,7 @@ Item {
                             required property int index
                             readonly property bool esPaso: index === 4
                             readonly property bool fin: r.estado === "respuesta" || r.estado === "fin"
-                            readonly property var quienes: r.votaron(index)
+                            readonly property var quienes: r.votosALaVista ? r.votaron(index) : []
                             width: (grilla.width - (grilla.columns - 1) * grilla.spacing) / grilla.columns
                             height: Math.max(r.fs * 4.2, colOp.implicitHeight + r.fs)
                             radius: r.fs * 0.5

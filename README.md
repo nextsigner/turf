@@ -175,8 +175,12 @@ Geografía y Niños (fácil, para chicos de 7 a 9 años, con algunas de youtuber
 - Apuesta fija de **20 fichas**: el que acierta cobra **x3** (gana 40), aunque acierten varios;
   el que falla pierde las 20; **Paso** no gasta nada. Torneo igual que en las carreras: se
   empieza con 100, con 0 se queda afuera y el primero que llega a 500 gana.
-- En la tele, debajo de cada respuesta aparecen las fotos de perfil de WhatsApp de los que la
-  votaron, como en la encuesta (necesita wabot 1.3 en Runik; si no, o si alguien oculta su
+- **Votos secretos**: mientras se vota, en la tele solo se ve quién ya votó (✔). Lo que eligió cada
+  uno aparece al cerrarse la votación. La encuesta de WhatsApp muestra cuántos votos tiene cada
+  opción, pero no de quién son (necesita wabot 1.4 en Runik; se destilda en el submenú, en
+  **Encuesta sin nombres**).
+- Al cerrarse, debajo de cada respuesta aparecen las fotos de perfil de WhatsApp de los que la
+  votaron (necesita wabot 1.3 en Runik; si no, o si alguien oculta su
   foto, se ve su inicial). En la tabla, la **✕** echa a un jugador.
 - Las preguntas están en `preguntas.js` (Matemática arma una cuenta nueva cada vez). No se
   repiten hasta que salieron todas las de ese tema (queda guardado en el celular, aunque se
