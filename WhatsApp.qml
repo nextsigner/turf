@@ -57,7 +57,11 @@ Item {
     // (encuestas del bot sin "de"; se guardan, por si la app se reinicia)
     property var enviadas: []
 
-    UnikQProcess { id: proceso }
+    UnikQProcess {
+        id: proceso
+        // lo que escribe wabot se ve con el botón "log" de Runik
+        onLogDataChanged: { let t = String(proceso.getLogData()).trim(); if (t !== "") console.log("wabot:", t) }
+    }
 
     Component.onCompleted: {
         try {
@@ -103,6 +107,7 @@ Item {
     function consultarEstado() {
         pedir("GET", "/estado", null, function(st, d) {
             if (st !== 200 || !d) {
+                seCorto = true
                 if (estado !== "sin_wabot") estado = "iniciando"
                 arrancar()
                 return
@@ -114,9 +119,49 @@ Item {
             error = d.error || ""
             if (estado !== "sin_vincular") codigo = ""
             if (ultimo < 0) ultimo = d.ultimo     // no repetir lo viejo al recargar la app
+            else if (seCorto || d.ultimo < ultimo) releer()
+            seCorto = false
         })
     }
-    Timer { interval: 1000; repeat: true; running: true; onTriggered: wa.consultarEstado() }
+    Timer { interval: 1000; repeat: true; running: true; onTriggered: { wa.vigilarPausa(); wa.consultarEstado() } }
+
+    // ---------- que no se quede sordo ----------
+    // wabot numera los eventos desde 1 cada vez que arranca. Si se cerró y volvió a arrancar, hay
+    // que leer otra vez desde 0: si no, se ignoraban los mensajes nuevos hasta pasar el número viejo.
+    property bool seCorto: false
+    property bool releido: false
+    property var vistos: ({})                   // eventos ya procesados, para no repetirlos al releer
+    property int recibidos: 0                   // mensajes y votos que llegaron (se ve en pantalla)
+    readonly property double inicio: Date.now()
+    function releer() { console.log("wabot: arrancó de nuevo, releo los mensajes"); releido = true; ultimo = 0 }
+    function yaVisto(e) {
+        let k = [e.tipo, e.id || "", e.encuesta || "", e.de, e.hora, (e.opciones || []).join("|")].join("~")
+        if (vistos[k] || (releido && e.hora < inicio - 600000)) return true   // al releer, nada de antes de abrir turf
+        vistos[k] = true
+        return false
+    }
+    // Android congela Runik y wabot al pasar a otra app (ej. a WhatsApp para escribir "yo"). Al volver,
+    // la conexión puede estar muerta y wabot tarda hasta 3 minutos en notarlo, siempre "conectado".
+    // Después de una pausa, si en 4 segundos no llegó nada, se reinicia wabot: al conectarse de
+    // nuevo WhatsApp le entrega lo pendiente.
+    property double ultimoLatido: 0
+    property int recibidosAlVolver: 0
+    function vigilarPausa() {
+        let ahora = Date.now()
+        if (ultimoLatido > 0 && ahora - ultimoLatido > 8000 && estado === "conectado") {
+            recibidosAlVolver = recibidos
+            alVolver.restart()
+        }
+        ultimoLatido = ahora
+    }
+    Timer {
+        id: alVolver; interval: 4000
+        onTriggered: if (wa.recibidos === wa.recibidosAlVolver && !wa.mandando) wa.reiniciarWabot()
+    }
+    function reiniciarWabot() {
+        console.log("wabot: vuelvo de una pausa sin mensajes, lo reinicio")
+        pedir("POST", "/terminar", {}, function(st, d) { seCorto = true; ultimoArranque = 0 })
+    }
     Timer { interval: 4000; repeat: true; running: wa.hayQr; onTriggered: wa.qrVersion++ }
 
     // texto corto del estado, para mostrar en pantalla
@@ -128,7 +173,7 @@ Item {
         if (estado === "desconectado") return "WhatsApp: sin conexión, reintentando…"
         if (estado === "error") return "WhatsApp: error: " + error
         if (grupo === "") return "Escribí  " + palabra + "  en el grupo de WhatsApp donde quieren jugar"
-        let t = "WhatsApp: grupo " + (nombreGrupo !== "" ? "«" + nombreGrupo + "»" : "elegido") + " · wabot " + version
+        let t = "WhatsApp: grupo " + (nombreGrupo !== "" ? "«" + nombreGrupo + "»" : "elegido") + " · wabot " + version + " · recibidos " + recibidos
         if (!puedeBorrar) t += "\nEste Runik no puede borrar mensajes: actualizá el APK (wabot 1.2)"
         else if (problema !== "") t += "\n" + problema
         return t
@@ -136,18 +181,27 @@ Item {
 
     // ---------- eventos del grupo ----------
     property bool preguntando: false
+    property double preguntadoEn: 0
+    property int numeroPedido: 0
     Timer {
         interval: 500; repeat: true
         running: wa.estado === "conectado" && wa.ultimo >= 0
         onTriggered: {
-            if (wa.preguntando) return
+            // si un pedido queda colgado (ej. por una pausa de Android), a los 5 s se pide de nuevo
+            if (wa.preguntando && Date.now() - wa.preguntadoEn < 5000) return
             wa.preguntando = true
+            wa.preguntadoEn = Date.now()
+            let pedido = ++wa.numeroPedido
             wa.pedir("GET", "/eventos?desde=" + wa.ultimo, null, function(st, d) {
+                if (pedido !== wa.numeroPedido) return
                 wa.preguntando = false
                 if (st !== 200 || !d) return
+                if (d.ultimo < wa.ultimo) { wa.releer(); return }
                 for (const e of d.eventos) {
                     if (e.n <= wa.ultimo) continue
                     wa.ultimo = e.n
+                    if (wa.yaVisto(e)) continue
+                    wa.recibidos++
                     wa.procesar(e)
                 }
             })

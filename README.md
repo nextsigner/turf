@@ -207,7 +207,9 @@ El **engranaje ⚙** de arriba a la derecha abre los ajustes, que quedan guardad
   WhatsApp (el QR); si algo falla, muestra el error para copiarlo.
 - `WhatsApp.qml`: arranca wabot (el puente de WhatsApp de Runik, en `127.0.0.1:8081`),
   elige el grupo, manda las encuestas y recibe los votos. Vive en `main.qml`, así sigue igual
-  al cambiar de juego.
+  al cambiar de juego. Si Runik estuvo en pausa (ej. por pasar a WhatsApp a escribir *yo*) o wabot
+  se reinició, vuelve a leer lo pendiente. En pantalla, **recibidos** cuenta los mensajes y votos
+  que llegaron del grupo; lo que escribe wabot se ve con el botón **log**.
 - **Caballos**: `CarreraCaballos.qml`, `Caballo.qml`, `caballo/` (mallas y 10 pelajes, con
   `herramientas/stl_a_mesh.py` y `herramientas/pelajes.py`). `herramientas/caballo_rig.py` parte
   cada pata en dos (rodilla y corvejón), separa la cola y hace el jinete. El galope es de 4 tiempos
